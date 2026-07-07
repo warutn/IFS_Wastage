@@ -1,0 +1,2064 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>Inflight Demand Planning & Crew Performance Dashboard</title>
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --aa-red: #e31837;
+            --aa-dark: #2d3748;
+            --bg-color: #f7f9fc;
+            --card-shadow: 0 8px 24px rgba(0,0,0,0.03);
+            --transition-ease: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        * { box-sizing: border-box; }
+        body { font-family: 'Prompt', sans-serif; background-color: var(--bg-color); color: var(--aa-dark); margin: 0; padding: 20px; line-height: 1.6; }
+        .dashboard-container { max-width: 1600px; margin: 0 auto; }
+        
+        .header { text-align: center; margin-bottom: 25px; }
+        .header h1 { color: var(--aa-red); margin-bottom: 5px; font-weight: 700; font-size: 2.3em; text-transform: uppercase; letter-spacing: 0.5px; }
+        .header p { margin: 0; color: #718096; font-size: 1.1em; }
+        
+        /* 🗂️ NAV TABS SYSTEM */
+        .year-tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 25px; flex-wrap: wrap; }
+        .tab-btn { background: white; color: var(--aa-dark); border: 2px solid #e2e8f0; padding: 10px 22px; border-radius: 30px; font-family: 'Prompt'; font-weight: 700; font-size: 0.95em; cursor: pointer; transition: var(--transition-ease); box-shadow: var(--card-shadow); display: flex; align-items: center; gap: 8px; }
+        .tab-btn:hover { border-color: var(--aa-red); color: var(--aa-red); transform: translateY(-1px); }
+        .tab-btn.active { background: var(--aa-red); color: white; border-color: var(--aa-red); }
+        .tab-btn.tab-compare { background: #2d3748; color: white; border-color: #2d3748; }
+        .tab-btn.tab-compare:hover { background: #1a202c; border-color: #1a202c; }
+        .tab-btn.tab-compare.active { background: #d69e2e; border-color: #d69e2e; color: white; }
+        
+        /* 🎛️ KPI CARDS & QTY SUMMARY */
+        .kpi-section { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 20px; margin-bottom: 25px; }
+        .kpi-card { background: white; padding: 22px; border-radius: 12px; box-shadow: var(--card-shadow); text-align: center; border-bottom: 4px solid #cbd5e0; transition: var(--transition-ease); }
+        .kpi-card:hover { transform: translateY(-2px); }
+        .kpi-card.highlight { border-bottom-color: var(--aa-red); }
+        .kpi-card.success { border-bottom-color: #38a169; }
+        .kpi-title { font-size: 0.85em; color: #718096; text-transform: uppercase; font-weight: 700; margin-bottom: 8px; letter-spacing: 0.5px; }
+        .kpi-value { font-size: 1.9em; font-weight: 700; color: var(--aa-dark); }
+        .kpi-delta { font-size: 0.85em; font-weight: 600; margin-top: 8px; padding: 4px 10px; border-radius: 12px; display: inline-block; }
+        .delta-up { background: #fed7d7; color: #c53030; } 
+        .delta-down { background: #c6f6d5; color: #276749; } 
+        
+        .qty-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin-bottom: 25px; background: #fff; padding: 20px; border-radius: 12px; box-shadow: var(--card-shadow); }
+        .qty-box { text-align: center; border-right: 1px solid #edf2f7; display: flex; flex-direction: column; justify-content: center; padding: 5px; }
+        .qty-box:last-child { border-right: none; }
+        .qty-box .val { font-size: 1.6em; font-weight: 700; margin-top: 5px; }
+        .qty-box .lbl { font-size: 0.82em; color: #4a5568; font-weight: 700; text-transform: uppercase; }
+        .thb-subtext { font-size: 0.8em; font-weight: 600; margin-top: 5px; padding: 2px 8px; border-radius: 10px; display: inline-block; margin-left: auto; margin-right: auto; }
+        
+        .box-uplift .val { color: #2b6cb0; } .box-uplift .thb-subtext { color: #2b6cb0; background: #ebf8ff; }
+        .box-sold .val { color: #38a169; } .box-sold .thb-subtext { color: #38a169; background: #f0fff4; }
+        .box-waste { background: #fff5f5; border-radius: 8px; padding: 12px 10px; }
+        .box-waste .val, .box-waste .lbl { color: var(--aa-red); } .box-waste .thb-subtext { color: var(--aa-red); background: #fed7d7; }
+
+        /* 📊 CHARTS CONTAINER & CARDS */
+        .charts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 25px; margin-bottom: 25px; }
+        .chart-card { background: white; padding: 25px; border-radius: 12px; box-shadow: var(--card-shadow); display: flex; flex-direction: column; transition: var(--transition-ease); }
+        .chart-card:hover { box-shadow: 0 10px 30px rgba(0,0,0,0.06); }
+        .chart-card.full-width { grid-column: 1 / -1; }
+        .chart-title { font-size: 1em; font-weight: 700; color: var(--aa-dark); margin-bottom: 15px; border-bottom: 1px solid #f1f5f9; padding-bottom: 10px; }
+        .chart-container { position: relative; height: 310px; width: 100%; }
+        .chart-container.short { height: 260px; } 
+        .chart-container.tall { height: 500px; } 
+        .chart-container.compare { height: 380px; }
+        
+        /* 🎚️ FILTER BARS */
+        .filter-bar { background: white; padding: 18px 25px; border-radius: 12px; margin-bottom: 25px; display: flex; flex-wrap: wrap; gap: 15px; border-left: 6px solid var(--aa-dark); box-shadow: var(--card-shadow); align-items: flex-end; }
+        .filter-bar.red-accent { border-left-color: var(--aa-red); }
+        .filter-group { display: flex; flex-direction: column; flex: 1; min-width: 160px; }
+        .filter-group label { font-size: 0.8em; font-weight: 700; color: #4a5568; margin-bottom: 6px; display: flex; align-items: center; gap: 5px; }
+        .filter-group select, .filter-group input { padding: 9px 12px; border: 1px solid #cbd5e0; border-radius: 6px; font-family: 'Prompt'; font-size: 0.9em; width: 100%; transition: var(--transition-ease); background-color: #fff; }
+        .filter-group select:focus, .filter-group input:focus { border-color: var(--aa-red); outline: none; box-shadow: 0 0 0 3px rgba(227, 24, 55, 0.15); }
+        .btn-reset { background: var(--aa-red); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-family: 'Prompt'; font-weight: 700; font-size: 0.9em; height: 39px; transition: var(--transition-ease); display: flex; align-items: center; gap: 6px; }
+        .btn-reset:hover { background: #b81028; transform: translateY(-1px); }
+
+        /* 🧑‍✈️ CREW SECTION & TABLE */
+        .crew-table-card { background: white; padding: 25px; border-radius: 12px; box-shadow: var(--card-shadow); border-top: 4px solid #2b6cb0; }
+        .crew-table-title { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; }
+        .crew-table-title span { font-size: 1.1em; font-weight: 700; color: var(--aa-dark); }
+        .table-wrapper { overflow-x: auto; max-height: 450px; margin-top: 15px; border: 1px solid #e2e8f0; border-radius: 8px; }
+        .crew-data-table { width: 100%; border-collapse: collapse; text-align: left; font-size: 0.9em; }
+        .crew-data-table th { background: #f7fafc; padding: 12px 16px; border-bottom: 2px solid #edf2f7; position: sticky; top: 0; z-index: 10; font-weight: 700; color: #4a5568; }
+        .crew-data-table td { padding: 12px 16px; border-bottom: 1px solid #edf2f7; }
+        .crew-data-table tr:hover { background-color: #f8fafc; cursor: pointer; }
+        
+        /* ⏳ LOADER & SPINNER */
+        #loader { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(255,255,255,0.96); z-index:9999; display:flex; flex-direction:column; justify-content:center; align-items:center; transition: var(--transition-ease); }
+        .spinner { border: 4px solid #e2e8f0; border-top: 4px solid var(--aa-red); border-radius: 50%; width: 50px; height: 50px; animation: spin 0.8s cubic-bezier(0.5, 0, 0.5, 1) infinite; margin-bottom: 20px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .loader-title { font-weight: 700; font-size: 1.3em; margin: 0 0 8px 0; color: var(--aa-dark); }
+        .loader-sub { color: #718096; margin: 0; font-size: 0.95em; }
+        
+        .error-msg { color: #e31837; font-weight: bold; margin-top: 15px; display: none; background: #fff5f5; padding: 20px; border-radius: 8px; border: 1px solid #fc8181; max-width: 600px; word-break: break-all; box-shadow: var(--card-shadow); }
+
+        .chart-formula {
+            font-size: 0.72em;
+            color: #718096;
+            font-style: italic;
+            margin-top: 12px;
+            margin-top: auto;
+            border-top: 1px solid #f1f5f9;
+            padding-top: 8px;
+            font-style: italic;
+        }
+
+        /* ✨ AI INSIGHTS MODAL STYLES */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            backdrop-filter: blur(4px);
+            z-index: 10000;
+            display: none;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .modal-overlay.show { opacity: 1; display: flex; }
+        
+        .modal-content {
+            background: white;
+            width: 90%;
+            max-width: 900px;
+            max-height: 85vh;
+            border-radius: 16px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            transform: scale(0.95);
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .modal-overlay.show .modal-content { transform: scale(1); }
+        
+        .modal-header {
+            padding: 20px 25px;
+            background: #fff;
+            border-bottom: 1px solid #edf2f7;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .modal-header h3 { margin: 0; color: var(--aa-dark); font-weight: 700; font-size: 1.3em; }
+        
+        .modal-body {
+            padding: 25px;
+            overflow-y: auto;
+            flex: 1;
+            background: #f8fafc;
+        }
+        
+        .modal-close-btn {
+            background: #f1f5f9;
+            border: none;
+            width: 36px; height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2em;
+            color: #64748b;
+            transition: var(--transition-ease);
+        }
+        .modal-close-btn:hover { background: #e2e8f0; color: var(--aa-red); }
+        
+        .btn-view-more {
+            background: #fff;
+            color: var(--aa-dark);
+            border: 1px solid #e2e8f0;
+            padding: 10px 15px;
+            border-radius: 8px;
+            font-family: 'Prompt';
+            font-weight: 700;
+            font-size: 0.85em;
+            cursor: pointer;
+            width: 100%;
+            margin-top: 15px;
+            transition: var(--transition-ease);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+        .btn-view-more:hover { background: #f8fafc; border-color: var(--aa-red); color: var(--aa-red); }
+
+        /* Responsive Design */
+        @media (max-width: 900px) {
+            .charts-grid { grid-template-columns: 1fr; }
+            .qty-summary { grid-template-columns: repeat(2, 1fr); }
+            .qty-box { border-right: none; border-bottom: 1px solid #edf2f7; padding: 10px 0; }
+            .qty-box:last-child { border-bottom: none; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ⏳ LOADING SCREEN -->
+<div id="loader">
+    <div class="spinner" id="spinnerIcon"></div>
+    <p class="loader-title" id="loaderTitle">กำลังเตรียมสถาปัตยกรรมใหม่...</p>
+    <p class="loader-sub" id="loaderSub">กรุณารอสักครู่ แดชบอร์ดจะพร้อมใช้งานในพริบตา</p>
+    <div id="errorText" class="error-msg"></div>
+</div>
+
+<div class="dashboard-container">
+    <div class="header">
+        <h1>Inflight Demand Planning & Crew Performance</h1>
+        <p>สถาปัตยกรรมแบบแยกประมวลผลด่วนพิเศษ (On-Demand High-Performance Engine)</p>
+    </div>
+
+    <!-- 🗂️ NAV TABS BUTTONS -->
+    <div class="year-tabs">
+        <button id="tab-YOY_WASTAGE" class="tab-btn tab-compare active" onclick="switchMode('YOY_WASTAGE')">YoY Wastage</button>
+        <button id="tab-YOY_CREW" class="tab-btn tab-compare" onclick="switchMode('YOY_CREW')">YoY Crew</button>
+        <button id="tab-WASTAGE_2025" class="tab-btn" onclick="switchMode('WASTAGE_2025')">Wastage 2025</button>
+        <button id="tab-WASTAGE_2026" class="tab-btn" onclick="switchMode('WASTAGE_2026')">Wastage 2026</button>
+        <button id="tab-CREW_2025" class="tab-btn" onclick="switchMode('CREW_2025')">Crew 2025</button>
+        <button id="tab-CREW_2026" class="tab-btn" onclick="switchMode('CREW_2026')">Crew 2026</button>
+        <button id="tab-AI_INSIGHTS" class="tab-btn tab-compare" style="background: linear-gradient(135deg, #2d3748 0%, #4a5568 100%); color: white; border: none;" onclick="switchMode('AI_INSIGHTS')">✨ AI Insights</button>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- 📊 1. YOY WASTAGE DASHBOARD CONTAINER -->
+    <!-- ============================================== -->
+    <div id="yoy-wastage-container" style="display: block;">
+        <div class="kpi-section">
+            <div class="kpi-card highlight">
+                <div class="kpi-title">Total Wastage (2026)</div>
+                <div class="kpi-value" id="yoy-w-cost">-</div>
+                <div id="yoy-w-cost-delta" class="kpi-delta">-</div>
+            </div>
+            <div class="kpi-card success">
+                <div class="kpi-title">อัตราการขายสำเร็จ (2026)</div>
+                <div class="kpi-value" id="yoy-w-sellrate">-</div>
+                <div id="yoy-w-sellrate-delta" class="kpi-delta">-</div>
+            </div>
+            <div class="kpi-card">
+                <div class="kpi-title">ปริมาณอาหารโหลดขึ้นเครื่อง (2026)</div>
+                <div class="kpi-value" id="yoy-w-uplift">-</div>
+                <div id="yoy-w-uplift-delta" class="kpi-delta">-</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-card"><div class="chart-title">📈 เปรียบเทียบมูลค่าความสูญเสียรายเดือน (Monthly Wastage THB)</div><div class="chart-container compare"><canvas id="chartCompTrendTHB"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบมูลค่าอาหารทิ้งรายเดือนระหว่างปี 2025 (เส้นประ) และ 2026 (เส้นทึบ)</div></div>
+            <div class="chart-card"><div class="chart-title">📊 เปรียบเทียบอัตราส่วนความสูญเสียรายเดือน (Monthly Wastage %)</div><div class="chart-container compare"><canvas id="chartCompTrendPct"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบอัตราส่วนอาหารเหลือทิ้งรายเดือน (%) ระหว่างปี 2025 (เส้นประ) และ 2026 (เส้นทึบ)</div></div>
+            <div class="chart-card"><div class="chart-title">🏢 เปรียบเทียบความสูญเสียรายฐานปฏิบัติการ (Base Overview THB)</div><div class="chart-container compare"><canvas id="chartCompBase"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบมูลค่าอาหารทิ้งรวมรายฐานปฏิบัติการ ระหว่างปี 2025 และ 2026</div></div>
+            <div class="chart-card"><div class="chart-title">🏢 เปรียบเทียบอัตราสูญเสียรายฐานปฏิบัติการ (Base Overview Wastage %)</div><div class="chart-container compare"><canvas id="chartCompBasePct"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบอัตราส่วนอาหารเหลือทิ้งรายฐานปฏิบัติการ (%) ระหว่างปี 2025 และ 2026</div></div>
+            <div class="chart-card full-width"><div class="chart-title">🍔 เปรียบเทียบอัตราสูญเสียรายเมนู (Top 30 Menu by Wastage %)</div><div class="chart-container compare"><canvas id="chartCompMenuPct"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบอัตราส่วนอาหารเหลือทิ้งรายเมนู (%) 30 อันดับแรกของปี 2026 เทียบกับปี 2025</div></div>
+            <div class="chart-card full-width"><div class="chart-title">🍔 เปรียบเทียบมูลค่าความสูญเสียรายเมนู (Top 30 Menu by Wastage THB)</div><div class="chart-container compare"><canvas id="chartCompMenuTHB"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบมูลค่าอาหารทิ้งรายเมนู (THB) 30 อันดับแรกของปี 2026 เทียบกับปี 2025</div></div>
+            
+            <div class="chart-card" style="grid-column: span 2; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; background: none; padding: 0; box-shadow: none;">
+                <div class="chart-card"><div class="chart-title" style="color:#e31837;">📉 เปรียบเทียบสัดส่วนของเสียต่อชั่วโมงบิน YoY (Wastage per hour THB)</div><div class="chart-container compare"><canvas id="chartCompWastageBaseRateTHB"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบมูลค่าอาหารทิ้งต่อชั่วโมงบิน (THB/Hr) รายสถานี ระหว่างปี 2025 และ 2026</div></div>
+                <div class="chart-card"><div class="chart-title" style="color:#d69e2e;">📉 เปรียบเทียบเปอร์เซ็นต์ปริมาณของเหลือทิ้ง YoY (Wastage Qty Rate %)</div><div class="chart-container compare"><canvas id="chartCompWastageBaseRatePct"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบอัตราส่วนอาหารเหลือทิ้งรายฐานปฏิบัติการ (%) ระหว่างปี 2025 และ 2026</div></div>
+                <div class="chart-card"><div class="chart-title" style="color:#3182ce;">📉 เปรียบเทียบสัดส่วนของเสียต่อรายได้ยอดขาย YoY (Wastage Cost vs Sales %)</div><div class="chart-container compare"><canvas id="chartCompWastageBaseSalesPct"></canvas></div><div class="chart-formula">* วิธีคิด: เปรียบเทียบอัตราส่วนมูลค่าอาหารทิ้งต่อยอดขายลูกเรือ (%) รายสถานี ระหว่างปี 2025 และ 2026</div></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- 🧑‍✈️ 2. YOY CREW DASHBOARD CONTAINER -->
+    <!-- ============================================== -->
+    <div id="yoy-crew-container" style="display: none;">
+        <div class="kpi-section">
+            <div class="kpi-card success">
+                <div class="kpi-title">ยอดขายลูกเรือรวม (2026)</div>
+                <div class="kpi-value" id="yoy-c-sales">-</div>
+                <div id="yoy-c-sales-delta" class="kpi-delta">-</div>
+            </div>
+            <div class="kpi-card highlight">
+                <div class="kpi-title">ชั่วโมงบินจริงลูกเรือรวม (2026)</div>
+                <div class="kpi-value" id="yoy-c-hours">-</div>
+                <div id="yoy-c-hours-delta" class="kpi-delta">-</div>
+            </div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="chart-card full-width" style="border-left: 4px solid #38a169;">
+                <div class="chart-title" style="color:#38a169;">🏢 เปรียบเทียบประสิทธิภาพการขายเฉลี่ยรายฐานบิน (Crew Performance by Base THB/Hr)</div>
+                <div class="chart-container compare"><canvas id="chartCompCrewBaseRate"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายรวมของแต่ละฐานบิน ÷ ชั่วโมงบินรวมของพนักงานต้อนรับในแต่ละฐานบิน</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #2b6cb0;">
+                <div class="chart-title" style="color:#2b6cb0;">🏢 เปรียบเทียบยอดขายรวมรายฐานบิน (Total Sales by Base THB)</div>
+                <div class="chart-container compare"><canvas id="chartCompCrewBaseTotal"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายรวมของพนักงานต้อนรับทั้งหมดแยกตามแต่ละฐานปฏิบัติการ</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #718096;">
+                <div class="chart-title" style="color:#718096;">🏢 เปรียบเทียบชั่วโมงบินรวมรายฐานบิน (Total Crew Flight Hours)</div>
+                <div class="chart-container compare"><canvas id="chartCompCrewHours"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ผลรวมของชั่วโมงบินจริงพนักงานต้อนรับทั้งหมดในแต่ละฐานปฏิบัติการ</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- 🗑️ 3 & 4. STANDARD WASTAGE DASHBOARD CONTAINER (SHARED 2025/2026) -->
+    <!-- ============================================== -->
+    <div id="wastage-container" style="display: none;">
+        <div class="kpi-section">
+            <div class="kpi-card highlight"><div class="kpi-title">Total Wastage</div><div class="kpi-value" id="kpi-cost">-</div></div>
+            <div class="kpi-card"><div class="kpi-title">Wastage per Hr</div><div class="kpi-value" id="kpi-cph">-</div></div>
+            <div class="kpi-card"><div class="kpi-title">Flight Hours</div><div class="kpi-value" id="kpi-hours">-</div></div>
+        </div>
+
+        <div class="qty-summary">
+            <div class="qty-box box-uplift"><span class="lbl">📦 เอาขึ้น (Uplift)</span><span class="val" id="q-uplift">-</span></div>
+            <div class="qty-box box-sold"><span class="lbl">🛒 ขายได้ (Sold)</span><span class="val" id="q-sold">-</span></div>
+            <div class="qty-box"><span class="lbl">📈 อัตราการขาย</span><span class="val" id="q-rate" style="color:#38a169;">-</span></div>
+            <div class="qty-box box-waste"><span class="lbl">🗑️ ทิ้ง (Waste)</span><span class="val" id="q-waste">-</span></div>
+            <div class="qty-box"><span class="lbl">📉 อัตราสูญเสีย</span><span class="val" id="q-waste-rate" style="color:var(--aa-red);">-</span></div>
+        </div>
+
+        <!-- 🎚️ WASTAGE FILTER BAR -->
+        <div class="filter-bar red-accent">
+            <div class="filter-group"><label>📅 เดือน</label><select id="sel-month" onchange="handleDropdown('month', this.value)"></select></div>
+            <div class="filter-group"><label>🏢 ฐานบิน</label><select id="sel-base" onchange="handleDropdown('base', this.value)"></select></div>
+            <div class="filter-group"><label>🍔 เมนูอาหาร</label><select id="sel-menu" onchange="handleDropdown('menu', this.value)"></select></div>
+            <div class="filter-group"><label>📍 เส้นทางบิน (Sector)</label><select id="sel-sector" onchange="handleDropdown('sector', this.value)"></select></div>
+            <div class="filter-group"><label>✈️ เที่ยวบิน</label><select id="sel-flight" onchange="handleDropdown('flight', this.value)"></select></div>
+            <button class="btn-reset" onclick="resetAllFilters()"><span style="font-size:1.1em;">🔄</span> ล้างตัวกรอง</button>
+        </div>
+
+        <div class="charts-grid">
+            <!-- Row 1: Monthly Trend (Full width) -->
+            <div class="chart-card full-width">
+                <div class="chart-title">📈 Monthly Trend</div>
+                <div class="chart-container short"><canvas id="chartTrend"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: มูลค่าทิ้งรายเดือน (แท่งสีแดง) = ผลรวมมูลค่าอาหารทิ้งสะสมในเดือนนั้น | อัตราสูญเสีย (เส้นประเหลือง) = ปริมาณอาหารเหลือทิ้ง / ปริมาณโหลดสะสม * 100</div>
+            </div>
+
+            <!-- Row 2: Wastage Pareto 80/20 Charts (Flight and Menu Side by Side, Tall) -->
+            <div class="chart-card" style="border-left: 4px solid var(--aa-red);">
+                <div class="chart-title" style="color:var(--aa-red);">📊 Wastage Pareto 80/20 Chart (by Flight)</div>
+                <div class="chart-container tall"><canvas id="chartPareto"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: จัดเรียงเที่ยวบินที่มีมูลค่าสูญเสียสูงสุดจากมากไปน้อย (แท่งสีแดง) | เปอร์เซ็นต์สะสม (เส้นสีเหลือง) = ผลรวมมูลค่าทิ้งสะสมถึงเที่ยวบินนี้ / มูลค่าสูญเสียทั้งหมด * 100 | เส้นประแดงขีดตัด 80% แสดงกลุ่มเที่ยวบินหลักที่ก่อให้เกิดผลกระทบสูงสุด (BIG X)</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #d69e2e;">
+                <div class="chart-title" style="color:#d69e2e;">📊 Wastage Pareto 80/20 Chart (by Menu)</div>
+                <div class="chart-container tall"><canvas id="chartParetoMenu"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: จัดเรียงเมนูอาหารที่มีมูลค่าสูญเสียสูงสุดจากมากไปน้อย (แท่งเหลืองทอง) | เปอร์เซ็นต์สะสม (เส้นสีแดงส้ม) = ผลรวมมูลค่าทิ้งสะสมถึงเมนูนี้ / มูลค่าสูญเสียทั้งหมด * 100 | เส้นประแดงขีดตัด 80% แสดงกลุ่มเมนูอาหารหลักที่ก่อให้เกิดผลกระทบสูงสุด (BIG X)</div>
+            </div>
+
+            <!-- Row 3: Uplift vs. Sold Scatter Plot Correlation (Full width) -->
+            <div class="chart-card full-width" style="border-left: 4px solid #38a169;">
+                <div class="chart-title" style="color:#38a169;">📈 Uplift vs. Sold Scatter Plot Correlation</div>
+                <div class="chart-container tall"><canvas id="chartScatter"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: แต่ละจุดแสดง 1 รายการเมนูบน 1 เที่ยวบิน | แกน X = จำนวนโหลดขึ้นเครื่อง (Uplift) | แกน Y = จำนวนที่ขายได้จริง (Sold) | เส้นประเขียวเฉียงแสดงอัตราสูญเสีย 0% (ขายหมดพอดี) | จุดสีแดงคืออัตราสูญเสียสูงกว่า 50%, จุดสีส้มคือ 30%-50%, จุดสีเขียวคือต่ำกว่า 30%</div>
+            </div>
+
+            <!-- Row 3: Base Overview & Wastage per hour THB -->
+            <div class="chart-card">
+                <div class="chart-title">🏢 Base Overview</div>
+                <div class="chart-container"><canvas id="chartBaseDual"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: มูลค่าทิ้งรายสถานี (แท่งสีแดง) = ผลรวมต้นทุนอาหารทิ้งทั้งหมด | อัตราสูญเสีย (เส้นสีเหลือง) = (ปริมาณโหลดขึ้นเครื่อง - ปริมาณขายจริง) / ปริมาณโหลดขึ้นเครื่อง * 100</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #e31837;">
+                <div class="chart-title" style="color:#e31837;">📉 อัตราความสูญเสียต่อชั่วโมงบิน (Wastage per hour THB)</div>
+                <div class="chart-container"><canvas id="chartWastageBaseRateTHB"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: อัตราความสูญเสียต่อชั่วโมงบิน = ผลรวมมูลค่าอาหารทิ้งรายฐานปฏิบัติการ / จำนวนชั่วโมงบินจริงสะสมของฐานปฏิบัติการนั้น</div>
+            </div>
+
+            <!-- Row 4: Wastage Qty Rate % & Wastage vs Sales Ratio % -->
+            <div class="chart-card" style="border-left: 4px solid #d69e2e;">
+                <div class="chart-title" style="color:#d69e2e;">📉 อัตราปริมาณอาหารที่ของเหลือทิ้ง (Wastage Qty Rate %)</div>
+                <div class="chart-container"><canvas id="chartWastageBaseRatePct"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: อัตราของเหลือทิ้งสะสม (%) = ผลรวมปริมาณอาหารเหลือทิ้งรายฐานปฏิบัติการ / ผลรวมปริมาณอาหารโหลดขึ้นเครื่องทั้งหมดของฐานปฏิบัติการนั้น * 100</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #3182ce;">
+                <div class="chart-title" style="color:#3182ce;">📉 อัตราส่วนมูลค่าความสูญเสียต่อยอดขายลูกเรือ (Wastage vs Sales Ratio %)</div>
+                <div class="chart-container"><canvas id="chartWastageBaseSalesPct"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: อัตราส่วนสูญเสียต่อยอดขาย (%) = ผลรวมมูลค่าอาหารทิ้งรายฐานปฏิบัติการ / ผลรวมยอดขายอาหารสะสมของลูกเรือสังเคราะห์รายฐานปฏิบัติการนั้น * 100</div>
+            </div>
+
+            <!-- Row 5: Top 20 Menu by Wastage % & Top 20 Menu by Cost THB -->
+            <div class="chart-card" style="border-left: 4px solid #d69e2e;">
+                <div class="chart-title" style="color:#d69e2e;">🍔 Top 20 Menu by Wastage (%)</div>
+                <div class="chart-container tall"><canvas id="chartMenuPct"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: จัดอันดับเมนูที่มีอัตราเหลือทิ้งสูงสุด (%) = จำนวนชิ้นเหลือทิ้งสะสมของเมนู / จำนวนชิ้นโหลดสะสมของเมนูนั้น * 100</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid var(--aa-red);">
+                <div class="chart-title" style="color:var(--aa-red);">🍔 Top 20 Menu by Cost (THB)</div>
+                <div class="chart-container tall"><canvas id="chartMenuTHB"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: จัดอันดับเมนูที่มีมูลค่าสูญเสียสูงสุด (THB) = ผลรวมมูลค่าทิ้งสะสมของเมนูนั้น (จำนวนชิ้นที่ทิ้งสะสม * ต้นทุนราคาต่อหน่วย)</div>
+            </div>
+
+            <!-- Row 6: Top 10 Sector by Wastage % & Top 10 Sector by Cost THB -->
+            <div class="chart-card" style="border-left: 4px solid #d69e2e;">
+                <div class="chart-title" style="color:#d69e2e;">📍 Top 10 Sector by Wastage (%)</div>
+                <div class="chart-container"><canvas id="chartSectorPct"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: จัดอันดับเส้นทางบินที่มีอัตราสูญเสียสูงสุด (%) = จำนวนอาหารเหลือทิ้งสะสมในเส้นทางบินนั้น / จำนวนอาหารโหลดขึ้นเครื่องสะสมในเส้นทางบินนั้น * 100</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid var(--aa-red);">
+                <div class="chart-title" style="color:var(--aa-red);">📍 Top 10 Sector by Cost (THB)</div>
+                <div class="chart-container"><canvas id="chartSectorTHB"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: จัดอันดับเส้นทางบินที่มีมูลค่าสูญเสียสูงสุด (THB) = ผลรวมมูลค่าอาหารทิ้งทั้งหมดสะสมในเส้นทางบินนั้น</div>
+            </div>
+
+            <!-- Row 7: Top 10 Flights by Wastage % & Top 10 Flights by Cost THB -->
+            <div class="chart-card" style="border-left: 4px solid #d69e2e;">
+                <div class="chart-title" style="color:#d69e2e;">✈️ Top 10 Flights by Wastage (%)</div>
+                <div class="chart-container"><canvas id="chartFlightPct"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: จัดอันดับเที่ยวบินที่มีอัตราสูญเสียสูงสุด (%) = จำนวนอาหารเหลือทิ้งสะสมในเที่ยวบินนั้น / จำนวนอาหารโหลดขึ้นเครื่องสะสมในเที่ยวบินนั้น * 100</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid var(--aa-red);">
+                <div class="chart-title" style="color:var(--aa-red);">✈️ Top 10 Flights by Cost (THB)</div>
+                <div class="chart-container"><canvas id="chartFlightTHB"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: จัดอันดับเที่ยวบินที่มีมูลค่าสูญเสียสูงสุด (THB) = ผลรวมมูลค่าอาหารทิ้งทั้งหมดสะสมในเที่ยวบินนั้น</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- 🧑‍✈️ 5 & 6. STANDARD CREW PERFORMANCE CONTAINER (SHARED 2025/2026) -->
+    <!-- ============================================== -->
+    <div id="crew-container" style="display: none;">
+        <div class="kpi-section">
+            <div class="kpi-card success"><div class="kpi-title">ยอดขายลูกเรือรวม (Sales THB)</div><div class="kpi-value" id="kpi-crew-sales">-</div></div>
+            <div class="kpi-card highlight"><div class="kpi-title">ชั่วโมงบินลูกเรือรวม (Flight Hours)</div><div class="kpi-value" id="kpi-crew-hours">-</div></div>
+            <div class="kpi-card"><div class="kpi-title">ประสิทธิภาพเฉลี่ย (Average Sales/Hr)</div><div class="kpi-value" id="kpi-crew-sph">-</div></div>
+        </div>
+
+        <!-- 🎚️ CREW FILTER BAR -->
+        <div class="filter-bar">
+            <div class="filter-group"><label>🏢 ฐานปฏิบัติการ (Base)</label><select id="sel-crew-base" onchange="handleCrewBaseFilter(this.value)"></select></div>
+            <div class="filter-group"><label>🔍 ค้นหา Staff ID</label><input type="text" id="searchCrewID" placeholder="ป้อนรหัสพนักงาน..." oninput="filterCrewTableLocal()"></div>
+            <div class="filter-group"><label>🔍 ค้นหาชื่อพนักงาน</label><input type="text" id="searchCrewName" placeholder="ป้อนชื่อพนักงาน..." oninput="filterCrewTableLocal()"></div>
+            <button class="btn-reset" onclick="resetCrewFilters()"><span style="font-size:1.1em;">🔄</span> ล้างตัวกรอง</button>
+        </div>
+
+        <div class="charts-grid">
+            <!-- Row 1: Base Crew Performance -->
+            <div class="chart-card full-width" style="border-left: 4px solid #38a169;">
+                <div class="chart-title" style="color:#38a169;">🏢 ประสิทธิภาพการขายเฉลี่ยรายฐานบิน (Crew Performance by Base THB/Hr)</div>
+                <div class="chart-container short"><canvas id="chartCrewBaseRate"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายรวมของฐานบิน ÷ ชั่วโมงบินรวมของพนักงานต้อนรับในฐานบิน</div>
+            </div>
+
+            <!-- Row 2: Top 20 Crew Rate (THB/Hr) by Position -->
+            <div class="chart-card" style="border-left: 4px solid #38a169;">
+                <div class="chart-title" style="color:#38a169;">🏆 Top 20 Senior Cabin Crew - SCC (THB/Hr)</div>
+                <div class="chart-container tall"><canvas id="chartCrewRateSCC"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายรวมพนักงาน ÷ ชั่วโมงบินจริง (เฉพาะตำแหน่ง SCC, เรียงจากมากไปน้อย 20 อันดับแรก)</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #48bb78;">
+                <div class="chart-title" style="color:#48bb78;">🏆 Top 20 Cabin Crew - CC (THB/Hr)</div>
+                <div class="chart-container tall"><canvas id="chartCrewRateCC"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายรวมพนักงาน ÷ ชั่วโมงบินจริง (เฉพาะตำแหน่ง CC, เรียงจากมากไปน้อย 20 อันดับแรก)</div>
+            </div>
+
+            <!-- Row 3: Top 20 Crew Total Sales (THB) by Position -->
+            <div class="chart-card" style="border-left: 4px solid #2b6cb0;">
+                <div class="chart-title" style="color:#2b6cb0;">💰 Top 20 Senior Cabin Crew - SCC (Total Sales)</div>
+                <div class="chart-container tall"><canvas id="chartCrewTHBSCC"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายสะสมของพนักงาน (เฉพาะตำแหน่ง SCC, เรียงจากมากไปน้อย 20 อันดับแรก)</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #4299e1;">
+                <div class="chart-title" style="color:#4299e1;">💰 Top 20 Cabin Crew - CC (Total Sales)</div>
+                <div class="chart-container tall"><canvas id="chartCrewTHBCC"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายสะสมของพนักงาน (เฉพาะตำแหน่ง CC, เรียงจากมากไปน้อย 20 อันดับแรก)</div>
+            </div>
+
+            <!-- Row 4: Bottom 20 Crew Rate (THB/Hr) by Position -->
+            <div class="chart-card" style="border-left: 4px solid #dd6b20;">
+                <div class="chart-title" style="color:#dd6b20;">📉 Bottom 20 Senior Cabin Crew - SC (THB/Hr)</div>
+                <div class="chart-container tall"><canvas id="chartCrewBottomRateSCC"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายรวมพนักงาน ÷ ชั่วโมงบินจริง (เฉพาะตำแหน่ง SC, เรียงจากน้อยไปมาก 20 อันดับแรก โดยไม่นับพนักงานที่ยอดขายเป็น 0)</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #e67e22;">
+                <div class="chart-title" style="color:#e67e22;">📉 Bottom 20 Cabin Crew - CC (THB/Hr)</div>
+                <div class="chart-container tall"><canvas id="chartCrewBottomRateCC"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายรวมพนักงาน ÷ ชั่วโมงบินจริง (เฉพาะตำแหน่ง CC, เรียงจากน้อยไปมาก 20 อันดับแรก โดยไม่นับพนักงานที่ยอดขายเป็น 0)</div>
+            </div>
+
+            <!-- Row 5: Bottom 20 Crew Total Sales (THB) by Position -->
+            <div class="chart-card" style="border-left: 4px solid #e53e3e;">
+                <div class="chart-title" style="color:#e53e3e;">📉 Bottom 20 Senior Cabin Crew - SC (Total Sales)</div>
+                <div class="chart-container tall"><canvas id="chartCrewBottomTHBSCC"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายสะสมของพนักงาน (เฉพาะตำแหน่ง SC, เรียงจากน้อยไปมาก 20 อันดับแรก โดยไม่นับพนักงานที่ยอดขายเป็น 0)</div>
+            </div>
+            <div class="chart-card" style="border-left: 4px solid #fc8181;">
+                <div class="chart-title" style="color:#fc8181;">📉 Bottom 20 Cabin Crew - CC (Total Sales)</div>
+                <div class="chart-container tall"><canvas id="chartCrewBottomTHBCC"></canvas></div>
+                <div class="chart-formula">* วิธีคิด: ยอดขายสะสมของพนักงาน (เฉพาะตำแหน่ง CC, เรียงจากน้อยไปมาก 20 อันดับแรก โดยไม่นับพนักงานที่ยอดขายเป็น 0)</div>
+            </div>
+        </div>
+
+        <div class="crew-table-card">
+            <div class="crew-table-title">
+                <span>🧑‍✈️ ตารางวิเคราะห์ผลงานรายพนักงาน (<span id="crewCountText">0</span> คน)</span>
+            </div>
+            <div class="table-wrapper">
+                <table class="crew-data-table">
+                    <thead>
+                        <tr>
+                            <th>Staff ID</th>
+                            <th>Name</th>
+                            <th>ตำแหน่ง</th>
+                            <th>Base</th>
+                            <th>ชั่วโมงบิน</th>
+                            <th>Total Sales (THB)</th>
+                            <th>Sales/Hr</th>
+                        </tr>
+                    </thead>
+                    <tbody id="crewTableBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- ✨ 7. AI INSIGHTS DASHBOARD CONTAINER -->
+    <!-- ============================================== -->
+    <div id="ai-insights-container" style="display: none;">
+        <div class="header" style="margin-bottom: 30px;">
+            <h2 style="color: var(--aa-dark); font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px;">
+                <span style="font-size: 1.5em;">✨</span> AI Deep Analysis & Strategic Recommendations
+            </h2>
+            <p style="color: #718096;">ระบบวิเคราะห์อัตโนมัติเพื่อค้นหา Big X และข้อเสนอแนะการบริหารจัดการรายเมนู</p>
+        </div>
+
+        <div id="ai-content-area">
+            <!-- Summary Card -->
+            <div class="kpi-card highlight" style="max-width: 800px; margin: 0 auto 30px auto; border-bottom: none; border-left: 6px solid var(--aa-red); text-align: left; padding: 30px;">
+                <div style="display: flex; align-items: flex-start; gap: 20px;">
+                    <div style="font-size: 3em;">📊</div>
+                    <div>
+                        <div class="kpi-title" style="font-size: 1em; color: var(--aa-red);">Big X Opportunity Summary</div>
+                        <div class="kpi-value" id="ai-summary-title" style="font-size: 1.6em; margin: 10px 0;">กำลังวิเคราะห์ข้อมูล...</div>
+                        <p id="ai-summary-desc" style="margin: 0; color: #4a5568; font-size: 0.95em; line-height: 1.5;"></p>
+                        <div style="margin-top: 15px; padding-top: 15px; border-top: 1px solid #edf2f7; font-size: 0.85em; color: #718096;">
+                            <b>🔍 เกณฑ์การคำนวณ (AI Logic):</b><br/>
+                            1. <b>Target Waste:</b> ยอมรับของเสียได้สูงสุด 5% ของยอดโหลด (Safety Buffer)<br/>
+                            2. <b>Reduction:</b> (ของเหลือสะสม) - (5% ของยอดโหลด) = จำนวนที่ควรลดออก<br/>
+                            3. <b>Per Trip:</b> หารเฉลี่ยตามความถี่ของเที่ยวบินที่ปรากฏในฐานข้อมูล
+                        </div>
+                        <div id="ai-strategic-summary" style="margin-top: 15px; padding: 12px; background: #fffaf0; border-radius: 8px; border: 1px solid #feebc8; font-size: 0.85em; display: none;">
+                            <b style="color: #c05621;">💡 Strategic Insight:</b> 
+                            เส้นทาง (Sectors) ที่พยากรณ์ยากที่สุด 3 อันดับแรกคือ <span id="ai-hard-sectors" style="font-weight: 700;">...</span> 
+                            ซึ่งมีส่วนร่วมในต้นทุนสูญเสียรวมสูงกว่าค่าเฉลี่ย
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recommendations Grid -->
+            <div id="ai-recommendations-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(450px, 1fr)); gap: 25px;">
+                <!-- Cards will be injected here -->
+            </div>
+            
+            <div id="ai-empty-state" style="display: none; text-align: center; padding: 50px; color: #a0aec0;">
+                <div style="font-size: 4em; margin-bottom: 20px;">🔍</div>
+                <h3>ไม่พบข้อมูลเพียงพอสำหรับการวิเคราะห์</h3>
+                <p>กรุณาคลิกเลือกดูปี Wastage (2025 หรือ 2026) ก่อน 1 ครั้งเพื่อให้ระบบโหลดฐานข้อมูลเข้าสู่หน่วยความจำหลัก จากนั้นจึงจะสามารถใช้ AI วิเคราะห์เชิงลึกได้</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ✨ AI INSIGHTS DETAIL MODAL -->
+    <div id="ai-modal" class="modal-overlay" onclick="if(event.target === this) closeAIModal()">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <span style="font-size: 0.75em; font-weight: 800; color: var(--aa-red); text-transform: uppercase;">Flight Analysis Details</span>
+                    <h3 id="ai-modal-title">Menu Name</h3>
+                </div>
+                <button class="modal-close-btn" onclick="closeAIModal()">×</button>
+            </div>
+            <div class="modal-body" id="ai-modal-body">
+                <!-- Content injected here -->
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 💾 CLIENT-SIDE IN-MEMORY CACHE
+    let clientCache = {
+        YOY_WASTAGE: null,
+        YOY_CREW: null,
+        WASTAGE_2025: null,
+        WASTAGE_2026: null,
+        CREW_2025: null,
+        CREW_2026: null
+    };
+
+    let aiAnalysisData = {}; // Stores mapping for modal details
+
+    // 📦 GLOBAL APP STATES
+    let currentMode = 'YOY_WASTAGE';
+    let rawWastage = []; 
+    let rawHours = []; 
+    let rawCrew = []; 
+    let baseCrewSalesMap = {}; 
+    let charts = {};
+    let compCharts = {};
+    let chartsInitialized = false;
+    let compInitialized = false;
+
+    let filters = { month: "ALL", base: "ALL", menu: "ALL", sector: "ALL", flight: "ALL" };
+    let crewBaseFilter = "ALL";
+    let selectedCrewID = "ALL";
+    let currentFilteredCrew = [];
+
+    // ⏳ LOADER CONTROLS
+    function updateLoader(title, sub) {
+        document.getElementById('loaderTitle').innerText = title;
+        document.getElementById('loaderSub').innerText = sub;
+    }
+    function showFatalError(title, detail) {
+        document.getElementById('spinnerIcon').style.display = 'none'; 
+        document.getElementById('loaderTitle').innerHTML = `<span style="color:#e31837;">❌ ${title}</span>`;
+        document.getElementById('loaderSub').style.display = 'none';
+        document.getElementById('errorText').innerHTML = `<b>รายละเอียดข้อผิดพลาด:</b> ${detail}`;
+        document.getElementById('errorText').style.display = 'block';
+    }
+
+    // ==============================================
+    // 🎛️ TAB NAVIGATION & ON-DEMAND LOADING CONTROLLER
+    // ==============================================
+    function switchMode(mode) {
+        currentMode = mode;
+        
+        // Active Tab UI toggle
+        document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+        document.getElementById('tab-' + mode).classList.add('active');
+
+        // Hide all containers
+        document.getElementById('yoy-wastage-container').style.display = 'none';
+        document.getElementById('yoy-crew-container').style.display = 'none';
+        document.getElementById('wastage-container').style.display = 'none';
+        document.getElementById('crew-container').style.display = 'none';
+        document.getElementById('ai-insights-container').style.display = 'none';
+
+        // Clear error box
+        document.getElementById('errorText').style.display = 'none';
+
+        if (mode === 'AI_INSIGHTS') {
+            document.getElementById('ai-insights-container').style.display = 'block';
+            generateAIInsights();
+            return;
+        }
+
+        // Check cache or load on-demand
+        if (clientCache[mode]) {
+            document.getElementById('loader').style.display = 'none';
+            renderCachedMode(mode, clientCache[mode]);
+            return;
+        }
+
+        document.getElementById('spinnerIcon').style.display = 'block';
+        document.getElementById('loader').style.display = 'flex';
+
+        if (mode === 'YOY_WASTAGE') {
+            document.getElementById('yoy-wastage-container').style.display = 'block';
+            updateLoader("กำลังประมวลผลด่วนข้ามปี (YoY Wastage)...", "ระบบกำลังสร้างโมเดลเปรียบเทียบใน 0.1 วินาที");
+            google.script.run
+                .withSuccessHandler(res => {
+                    clientCache['YOY_WASTAGE'] = res;
+                    renderCachedMode('YOY_WASTAGE', res);
+                })
+                .withFailureHandler(err => { showFatalError("ดึงข้อมูล YoY Wastage ล้มเหลว", err.message); })
+                .getYoYWastageData();
+                
+        } else if (mode === 'YOY_CREW') {
+            document.getElementById('yoy-crew-container').style.display = 'block';
+            updateLoader("กำลังคำนวณเปรียบเทียบลูกเรือข้ามปี (YoY Crew)...", "ใช้ระบบวิเคราะห์ผลงานแยกฐานปฏิบัติการเป็นวินาที");
+            google.script.run
+                .withSuccessHandler(res => {
+                    clientCache['YOY_CREW'] = res;
+                    renderCachedMode('YOY_CREW', res);
+                })
+                .withFailureHandler(err => { showFatalError("ดึงข้อมูล YoY Crew ล้มเหลว", err.message); })
+                .getYoYCrewData();
+                
+        } else if (mode.startsWith('WASTAGE_')) {
+            document.getElementById('wastage-container').style.display = 'block';
+            const year = mode.split('_')[1];
+            updateLoader(`กำลังประมวลผลขยะอาหารปี ${year}...`, "ดึงเฉพาะข้อมูลประเด็นความเสียหายเพื่อลดเวลาดาวน์โหลด");
+            google.script.run
+                .withSuccessHandler(res => {
+                    clientCache[mode] = res;
+                    renderCachedMode(mode, res);
+                })
+                .withFailureHandler(err => { showFatalError(`ดึงข้อมูลขยะอาหารปี ${year} ล้มเหลว`, err.message); })
+                .getWastageData(year);
+                
+        } else if (mode.startsWith('CREW_')) {
+            document.getElementById('crew-container').style.display = 'block';
+            const year = mode.split('_')[1];
+            updateLoader(`กำลังคำนวณผลงานลูกเรือปี ${year}...`, "ดึงข้อมูลลูกเรือ ประสิทธิภาพ และสรุปผลสำเร็จทันใจ");
+            google.script.run
+                .withSuccessHandler(res => {
+                    clientCache[mode] = res;
+                    renderCachedMode(mode, res);
+                })
+                .withFailureHandler(err => { showFatalError(`ดึงข้อมูลลูกเรือปี ${year} ล้มเหลว`, err.message); })
+                .getCrewData(year);
+        }
+    }
+
+    // ==============================================
+    // 🎨 RENDER MODES FROM IN-MEMORY CACHE
+    // ==============================================
+    function renderCachedMode(mode, res) {
+        try {
+            const data = JSON.parse(res);
+            
+            if (mode === 'YOY_WASTAGE') {
+                document.getElementById('yoy-wastage-container').style.display = 'block';
+                if (!compInitialized) { initCompareCharts(); compInitialized = true; }
+                renderYoYWastage(data);
+                
+            } else if (mode === 'YOY_CREW') {
+                document.getElementById('yoy-crew-container').style.display = 'block';
+                if (!compInitialized) { initCompareCharts(); compInitialized = true; }
+                renderYoYCrew(data);
+                
+            } else if (mode.startsWith('WASTAGE_')) {
+                document.getElementById('wastage-container').style.display = 'block';
+                rawWastage = data.wastage || [];
+                rawHours = data.hours || [];
+                baseCrewSalesMap = data.baseCrewSales || {};
+                
+                if (!chartsInitialized) { initCharts(); chartsInitialized = true; }
+                
+                resetAllFiltersState();
+                initWastageDropdowns();
+                updateWastageDashboard();
+                
+            } else if (mode.startsWith('CREW_')) {
+                document.getElementById('crew-container').style.display = 'block';
+                rawCrew = data.crew || [];
+                
+                if (!chartsInitialized) { initCharts(); chartsInitialized = true; }
+                
+                resetCrewFiltersState();
+                initCrewDropdowns();
+                updateCrewDashboard();
+            }
+            
+            // Hide Loader
+            document.getElementById('loader').style.display = 'none';
+        } catch (e) {
+            console.error("Render error: ", e);
+            showFatalError("เกิดข้อผิดพลาดในการประมวลผลวาดผลงาน", e.stack || e.message);
+        }
+    }
+
+    // ==============================================
+    // 🗑️ RENDER 1. YOY WASTAGE DASHBOARD
+    // ==============================================
+    function renderYoYWastage(d) {
+        const y25 = d.y2025 || {totalCost:0, totalUplift:0, totalSold:0, monthly:{}, base:{}, menu:{}, baseHours:{}, baseCrewSales:{}};
+        const y26 = d.y2026 || {totalCost:0, totalUplift:0, totalSold:0, monthly:{}, base:{}, menu:{}, baseHours:{}, baseCrewSales:{}};
+
+        // KPIs
+        document.getElementById('yoy-w-cost').innerText = "฿" + (y26.totalCost || 0).toLocaleString(undefined, {maximumFractionDigits:0});
+        let costDiff = (y26.totalCost || 0) - (y25.totalCost || 0);
+        let costPct = y25.totalCost > 0 ? (costDiff / y25.totalCost) * 100 : 0;
+        let costEl = document.getElementById('yoy-w-cost-delta');
+        if(costDiff > 0) { costEl.innerHTML = `🔺 เพิ่มขึ้น ${Math.abs(costPct).toFixed(1)}% (แย่ลง)`; costEl.className = 'kpi-delta delta-up'; }
+        else if(costDiff < 0) { costEl.innerHTML = `🔻 ลดลง ${Math.abs(costPct).toFixed(1)}% (ดีขึ้น)`; costEl.className = 'kpi-delta delta-down'; }
+        else { costEl.innerHTML = `เท่าเดิม`; costEl.className = 'kpi-delta'; costEl.style.background="#edf2f7"; costEl.style.color="#718096"; }
+
+        let sr25 = y25.totalUplift > 0 ? (y25.totalSold / y25.totalUplift) * 100 : 0;
+        let sr26 = y26.totalUplift > 0 ? (y26.totalSold / y26.totalUplift) * 100 : 0;
+        document.getElementById('yoy-w-sellrate').innerText = sr26.toFixed(1) + "%";
+        let srDiff = sr26 - sr25;
+        let srEl = document.getElementById('yoy-w-sellrate-delta');
+        if(srDiff > 0) { srEl.innerHTML = `🔺 สูงขึ้น ${Math.abs(srDiff).toFixed(1)}% (ดีขึ้น)`; srEl.className = 'kpi-delta delta-down'; }
+        else if (srDiff < 0) { srEl.innerHTML = `🔻 ลดลง ${Math.abs(srDiff).toFixed(1)}% (แย่ลง)`; srEl.className = 'kpi-delta delta-up'; }
+        else { srEl.innerHTML = `เท่าเดิม`; srEl.className = 'kpi-delta'; srEl.style.background="#edf2f7"; srEl.style.color="#718096"; }
+
+        document.getElementById('yoy-w-uplift').innerText = (y26.totalUplift || 0).toLocaleString() + " ชิ้น";
+        let upDiff = (y26.totalUplift || 0) - (y25.totalUplift || 0);
+        let upPct = y25.totalUplift > 0 ? (upDiff / y25.totalUplift) * 100 : 0;
+        let upEl = document.getElementById('yoy-w-uplift-delta');
+        upEl.innerHTML = upDiff > 0 ? `🔺 เพิ่มขึ้น ${Math.abs(upPct).toFixed(1)}%` : `🔻 ลดลง ${Math.abs(upPct).toFixed(1)}%`;
+        upEl.className = 'kpi-delta'; upEl.style.background="#edf2f7"; upEl.style.color="#4a5568";
+
+        // Monthly Trend
+        const allMonths = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+        let t25Cost = [], t26Cost = [], t25Pct = [], t26Pct = [];
+        allMonths.forEach((m, idx) => {
+            const mStr = String(idx + 1).padStart(2, '0');
+            const key25 = "2025-" + mStr;
+            const key26 = "2026-" + mStr;
+            
+            const m25 = y25.monthly[key25] || { cost: 0, uplift: 0, sold: 0 };
+            const m26 = y26.monthly[key26] || { cost: 0, uplift: 0, sold: 0 };
+            
+            t25Cost.push(m25.cost);
+            t26Cost.push(m26.cost);
+            t25Pct.push(m25.uplift > 0 ? ((m25.uplift - m25.sold) / m25.uplift) * 100 : 0);
+            t26Pct.push(m26.uplift > 0 ? ((m26.uplift - m26.sold) / m26.uplift) * 100 : 0);
+        });
+        
+        compCharts.trendTHB.data.labels = allMonths;
+        compCharts.trendTHB.data.datasets[0].data = t26Cost;
+        compCharts.trendTHB.data.datasets[1].data = t25Cost;
+        compCharts.trendTHB.update();
+
+        compCharts.trendPct.data.labels = allMonths;
+        compCharts.trendPct.data.datasets[0].data = t26Pct;
+        compCharts.trendPct.data.datasets[1].data = t25Pct;
+        compCharts.trendPct.update();
+
+        // Base comparison
+        let bases = new Set([...Object.keys(y25.base || {}), ...Object.keys(y26.base || {})]);
+        let baseLabels = Array.from(bases).sort(); 
+        let b25Cost = [], b26Cost = [], b25Pct = [], b26Pct = [];
+        baseLabels.forEach(b => { 
+            const base25 = y25.base[b] || { cost: 0, uplift: 0, sold: 0 };
+            const base26 = y26.base[b] || { cost: 0, uplift: 0, sold: 0 };
+            b25Cost.push(base25.cost); 
+            b26Cost.push(base26.cost); 
+            b25Pct.push(base25.uplift > 0 ? ((base25.uplift - base25.sold) / base25.uplift * 100) : 0);
+            b26Pct.push(base26.uplift > 0 ? ((base26.uplift - base26.sold) / base26.uplift * 100) : 0);
+        });
+        
+        compCharts.base.data.labels = baseLabels; 
+        compCharts.base.data.datasets[0].data = b25Cost; 
+        compCharts.base.data.datasets[1].data = b26Cost; 
+        compCharts.base.update();
+
+        compCharts.basePct.data.labels = baseLabels; 
+        compCharts.basePct.data.datasets[0].data = b25Pct; 
+        compCharts.basePct.data.datasets[1].data = b26Pct; 
+        compCharts.basePct.update();
+
+        // Top Menus by Pct
+        let menu26 = y26.menu || {};
+        let menu25 = y25.menu || {};
+        let menuListPct = Object.keys(menu26).map(mName => {
+            const item26 = menu26[mName];
+            const item25 = menu25[mName] || { cost: 0, uplift: 0, sold: 0 };
+            const pct26 = item26.uplift > 0 ? ((item26.uplift - item26.sold) / item26.uplift) * 100 : 0;
+            const pct25 = item25.uplift > 0 ? ((item25.uplift - item25.sold) / item25.uplift) * 100 : 0;
+            return { name: mName, pct26: pct26, pct25: pct25 };
+        }).sort((a,b) => b.pct26 - a.pct26).slice(0, 30);
+
+        compCharts.menuPct.data.labels = menuListPct.map(m => m.name);
+        compCharts.menuPct.data.datasets[0].data = menuListPct.map(m => m.pct26);
+        compCharts.menuPct.data.datasets[1].data = menuListPct.map(m => m.pct25);
+        compCharts.menuPct.update();
+
+        // Top Menus by THB
+        let menuListTHB = Object.keys(menu26).map(mName => {
+            const item26 = menu26[mName];
+            const item25 = menu25[mName] || { cost: 0, uplift: 0, sold: 0 };
+            return { name: mName, cost26: item26.cost, cost25: item25.cost };
+        }).sort((a,b) => b.cost26 - a.cost26).slice(0, 30);
+
+        compCharts.menuTHB.data.labels = menuListTHB.map(m => m.name);
+        compCharts.menuTHB.data.datasets[0].data = menuListTHB.map(m => m.cost26);
+        compCharts.menuTHB.data.datasets[1].data = menuListTHB.map(m => m.cost25);
+        compCharts.menuTHB.update();
+
+        // 🏢 YoY Base Station Comparison 3 charts
+        let w25RateTHB = [], w26RateTHB = [];
+        let w25RatePct = [], w26RatePct = [];
+        let w25SalesPct = [], w26SalesPct = [];
+
+        baseLabels.forEach(b => {
+            const b25 = y25.base[b] || { cost: 0, uplift: 0, sold: 0 };
+            const b26 = y26.base[b] || { cost: 0, uplift: 0, sold: 0 };
+            const h25 = y25.baseHours[b] || 0;
+            const h26 = y26.baseHours[b] || 0;
+
+            w25RateTHB.push(h25 > 0 ? (b25.cost / h25) : 0);
+            w26RateTHB.push(h26 > 0 ? (b26.cost / h26) : 0);
+
+            w25RatePct.push(b25.uplift > 0 ? ((b25.uplift - b25.sold) / b25.uplift * 100) : 0);
+            w26RatePct.push(b26.uplift > 0 ? ((b26.uplift - b26.sold) / b26.uplift * 100) : 0);
+
+            const cs25 = (y25.baseCrewSales[b] && y25.baseCrewSales[b].sales) || 0;
+            const cs26 = (y26.baseCrewSales[b] && y26.baseCrewSales[b].sales) || 0;
+            w25SalesPct.push(cs25 > 0 ? (b25.cost / cs25 * 100) : 0);
+            w26SalesPct.push(cs26 > 0 ? (b26.cost / cs26 * 100) : 0);
+        });
+
+        const updateCompSub = (chart, data25, data26) => {
+            chart.data.labels = baseLabels;
+            chart.data.datasets[0].data = data25;
+            chart.data.datasets[1].data = data26;
+            chart.update();
+        };
+
+        updateCompSub(compCharts.wastageBaseRateTHB, w25RateTHB, w26RateTHB);
+        updateCompSub(compCharts.wastageBaseRatePct, w25RatePct, w26RatePct);
+        updateCompSub(compCharts.wastageBaseSalesPct, w25SalesPct, w26SalesPct);
+    }
+
+    // ==============================================
+    // 🧑‍✈️ RENDER 2. YOY CREW DASHBOARD
+    // ==============================================
+    function renderYoYCrew(d) {
+        const y25 = d.y2025 || {totalSales:0, totalHours:0, crewBase:{}};
+        const y26 = d.y2026 || {totalSales:0, totalHours:0, crewBase:{}};
+
+        // Crew KPI card delta
+        document.getElementById('yoy-c-sales').innerText = "฿" + (y26.totalSales || 0).toLocaleString(undefined, {maximumFractionDigits:0});
+        let salesDiff = (y26.totalSales || 0) - (y25.totalSales || 0);
+        let salesPct = y25.totalSales > 0 ? (salesDiff / y25.totalSales) * 100 : 0;
+        let sEl = document.getElementById('yoy-c-sales-delta');
+        sEl.innerHTML = salesDiff > 0 ? `🔺 เพิ่มขึ้น ${Math.abs(salesPct).toFixed(1)}%` : `🔻 ลดลง ${Math.abs(salesPct).toFixed(1)}%`;
+        sEl.className = salesDiff > 0 ? 'kpi-delta delta-down' : 'kpi-delta delta-up'; // sales up is good
+
+        document.getElementById('yoy-c-hours').innerText = (y26.totalHours || 0).toLocaleString(undefined, {maximumFractionDigits:0}) + " hr";
+        let hoursDiff = (y26.totalHours || 0) - (y25.totalHours || 0);
+        let hoursPct = y25.totalHours > 0 ? (hoursDiff / y25.totalHours) * 100 : 0;
+        let hEl = document.getElementById('yoy-c-hours-delta');
+        hEl.innerHTML = hoursDiff > 0 ? `🔺 เพิ่มขึ้น ${Math.abs(hoursPct).toFixed(1)}%` : `🔻 ลดลง ${Math.abs(hoursPct).toFixed(1)}%`;
+        hEl.className = 'kpi-delta'; hEl.style.background = "#edf2f7"; hEl.style.color="#4a5568";
+
+        // Aggregate Base crew performance comparison
+        let bases = new Set([...Object.keys(y25.crewBase || {}), ...Object.keys(y26.crewBase || {})]);
+        let baseLabels = Array.from(bases).sort();
+
+        let cb25Rate = [], cb26Rate = [];
+        let cb25Total = [], cb26Total = [];
+        let cb25Hours = [], cb26Hours = [];
+
+        baseLabels.forEach(b => {
+            const cb25 = y25.crewBase[b] || { sales: 0, hours: 0, crewCount: 0 };
+            const cb26 = y26.crewBase[b] || { sales: 0, hours: 0, crewCount: 0 };
+
+            cb25Rate.push(cb25.hours > 0 ? (cb25.sales / cb25.hours) : 0);
+            cb26Rate.push(cb26.hours > 0 ? (cb26.sales / cb26.hours) : 0);
+
+            cb25Total.push(cb25.sales);
+            cb26Total.push(cb26.sales);
+
+            cb25Hours.push(cb25.hours);
+            cb26Hours.push(cb26.hours);
+        });
+
+        const updateCrewComp = (chart, data25, data26) => {
+            chart.data.labels = baseLabels;
+            chart.data.datasets[0].data = data25;
+            chart.data.datasets[1].data = data26;
+            chart.update();
+        };
+
+        updateCrewComp(compCharts.crewBaseRate, cb25Rate, cb26Rate);
+        updateCrewComp(compCharts.crewBaseTotal, cb25Total, cb26Total);
+        updateCrewComp(compCharts.crewHours, cb25Hours, cb26Hours);
+    }
+
+    // ==============================================
+    // 🗑️ RENDER 3 & 4. STANDARD WASTAGE DASHBOARD
+    // ==============================================
+    function resetAllFiltersState() {
+        filters = { month: "ALL", base: "ALL", menu: "ALL", sector: "ALL", flight: "ALL" };
+    }
+
+    function initWastageDropdowns() {
+        const populate = (id, set) => { 
+            const el = document.getElementById(id); 
+            if(!el) return; 
+            let optionsHtml = ['<option value="ALL">ทั้งหมด</option>'];
+            Array.from(set).sort().forEach(v => { 
+                if(v && v!=="Unknown") optionsHtml.push(`<option value="${v}">${v}</option>`); 
+            }); 
+            el.innerHTML = optionsHtml.join('');
+        };
+        const sM=new Set(), sB=new Set(), sMe=new Set(), sF=new Set(), sS=new Set();
+        rawWastage.forEach(r=>{ 
+            if(r.month) sM.add(r.month); 
+            if(r.base) sB.add(r.base); 
+            if(r.menu) sMe.add(r.menu); 
+            if(r.flight) sF.add(`${r.flight} (${r.sector})`); 
+            if(r.sector) sS.add(r.sector);
+        });
+        populate('sel-month',sM); 
+        populate('sel-base',sB); 
+        populate('sel-menu',sMe); 
+        populate('sel-flight',sF);
+        populate('sel-sector',sS);
+    }
+
+    function handleDropdown(key, val) { 
+        filters[key] = val; 
+        updateWastageDashboard(); 
+    }
+
+    function resetAllFilters() { 
+        resetAllFiltersState();
+        updateWastageDashboard(); 
+    }
+
+    function getAggregatedData(data, keyFn) { 
+        const m={}; 
+        data.forEach(r=>{ 
+            const k=keyFn(r); if(!k || k.includes("null") || k.trim() === "")return; 
+            if(!m[k])m[k]={thb:0,up:0,sold:0}; 
+            m[k].thb+=(r.wastageTHB||0); 
+            m[k].up+=(r.uplift||0); 
+            m[k].sold+=(r.sold||0); 
+        }); 
+        return Object.keys(m).map(k=>{ 
+            let u=m[k].up; let s=m[k].sold; 
+            return {name:k, thb:m[k].thb, pct:u>0?((u-s)/u*100):0};
+        }); 
+    }
+
+    function updateWastageDashboard() {
+        if(!chartsInitialized) return;
+        
+        // Sync Dropdowns UI
+        ['month','base','menu','sector','flight'].forEach(k=>{ 
+            if(document.getElementById(`sel-${k}`)) document.getElementById(`sel-${k}`).value=filters[k]; 
+        });
+
+        // 1. Filtered core dataset (fd)
+        let fd = rawWastage.filter(r => 
+            (filters.month==="ALL"||r.month===filters.month)&&
+            (filters.base==="ALL"||r.base===filters.base)&&
+            (filters.menu==="ALL"||r.menu===filters.menu)&&
+            (filters.sector==="ALL"||r.sector===filters.sector)&&
+            (filters.flight==="ALL"||`${r.flight} (${r.sector})`===filters.flight)
+        );
+
+        // 2. Base comparison dataset (ignores base filter to keep all comparative bases visible)
+        let baseFd = rawWastage.filter(r => 
+            (filters.month==="ALL"||r.month===filters.month)&&
+            (filters.menu==="ALL"||r.menu===filters.menu)&&
+            (filters.sector==="ALL"||r.sector===filters.sector)&&
+            (filters.flight==="ALL"||`${r.flight} (${r.sector})`===filters.flight)
+        );
+
+        // Sum Wastage Details
+        let tCost=0, tUp=0, tSold=0, tWaste=0;
+        fd.forEach(r=>{ tCost+=(r.wastageTHB||0); tUp+=(r.uplift||0); tSold+=(r.sold||0); tWaste+=(r.remaining||0); });
+        
+        // Flight Hours from rawHours
+        let hAll = rawHours.filter(h=>
+            (filters.month==="ALL"||h.month===filters.month)&&
+            (filters.base==="ALL"||h.base===filters.base)
+        ).reduce((a,b)=>a+(b.hours||0),0);
+
+        // Render KPI Texts
+        document.getElementById('kpi-cost').innerText = "฿" + tCost.toLocaleString(undefined,{maximumFractionDigits:0});
+        document.getElementById('kpi-hours').innerText = hAll.toLocaleString(undefined,{maximumFractionDigits:0}) + " hr";
+        document.getElementById('kpi-cph').innerText = "฿" + (hAll>0?(tCost/hAll).toFixed(2):"0.00");
+        let sr = tUp>0?(tSold/tUp)*100:0; let wr = tUp>0?100-sr:0;
+        document.getElementById('q-uplift').innerText=tUp.toLocaleString(); 
+        document.getElementById('q-sold').innerText=tSold.toLocaleString(); 
+        document.getElementById('q-waste').innerText=tWaste.toLocaleString();
+        document.getElementById('q-rate').innerText=sr.toFixed(1)+"%"; 
+        document.getElementById('q-waste-rate').innerText=wr.toFixed(1)+"%";
+
+        // Monthly Trend Chart Update
+        let tAgg = getAggregatedData(fd, r=>r.month).sort((a,b)=>a.name.localeCompare(b.name)); 
+        charts.trend.data.labels=tAgg.map(x=>x.name); 
+        charts.trend.data.datasets[0].data=tAgg.map(x=>x.thb); 
+        charts.trend.data.datasets[1].data=tAgg.map(x=>x.pct); 
+        charts.trend.update();
+
+        // Base Dual Chart Update (Highlights filtered Base in Red, others in Gray)
+        let bAgg = getAggregatedData(baseFd, r=>r.base).sort((a,b)=>b.thb-a.thb); 
+        charts.baseDual.data.labels=bAgg.map(x=>x.name); 
+        charts.baseDual.data.datasets[0].data=bAgg.map(x=>x.thb); 
+        charts.baseDual.data.datasets[1].data=bAgg.map(x=>x.pct); 
+        charts.baseDual.data.datasets[0].backgroundColor = bAgg.map(x => (filters.base === "ALL" || x.name === filters.base) ? '#e31837' : '#cbd5e0');
+        charts.baseDual.update();
+
+        // Top Lists helper
+        const upS = (chart, data, key, act, col) => { 
+            chart.data.labels=data.map(x=>x.name); 
+            chart.data.datasets[0].data=data.map(x=>x[key]); 
+            chart.data.datasets[0].backgroundColor=data.map(x=>x.name===act?'#e31837':col); 
+            chart.update(); 
+        };
+        
+        let mAgg = getAggregatedData(fd, r=>r.menu); 
+        upS(charts.menuPct, [...mAgg].sort((a,b)=>b.pct-a.pct).slice(0,20), 'pct', filters.menu, '#d69e2e'); 
+        upS(charts.menuTHB, [...mAgg].sort((a,b)=>b.thb-a.thb).slice(0,20), 'thb', filters.menu, '#e31837');
+        
+        let sAgg = getAggregatedData(fd, r=>r.sector); 
+        upS(charts.sectorPct, [...sAgg].sort((a,b)=>b.pct-a.pct).slice(0,10), 'pct', filters.sector, '#d69e2e'); 
+        upS(charts.sectorTHB, [...sAgg].sort((a,b)=>b.thb-a.thb).slice(0,10), 'thb', filters.sector, '#e31837');
+        
+        let fAgg = getAggregatedData(fd, r=>`${r.flight} (${r.sector})`); 
+        upS(charts.flightPct, [...fAgg].sort((a,b)=>b.pct-a.pct).slice(0,10), 'pct', filters.flight, '#d69e2e'); 
+        upS(charts.flightTHB, [...fAgg].sort((a,b)=>b.thb-a.thb).slice(0,10), 'thb', filters.flight, '#e31837');
+
+        // 📊 Wastage Pareto 80/20 Chart
+        let paretoMap = {};
+        fd.forEach(r => {
+            let key = `${r.flight} (${r.sector})`;
+            if (!paretoMap[key]) paretoMap[key] = 0;
+            paretoMap[key] += (r.wastageTHB || 0);
+        });
+
+        let sortedPareto = Object.keys(paretoMap).map(k => ({
+            name: k,
+            cost: paretoMap[k]
+        })).sort((a,b) => b.cost - a.cost);
+
+        let totalParetoCost = sortedPareto.reduce((sum, item) => sum + item.cost, 0);
+
+        let cumulativeSum = 0;
+        let paretoLabels = [];
+        let paretoBarData = [];
+        let paretoLineData = [];
+        let paretoLimitLine = [];
+
+        sortedPareto.slice(0, 20).forEach(item => {
+            cumulativeSum += item.cost;
+            paretoLabels.push(item.name);
+            paretoBarData.push(item.cost);
+            let cumPct = totalParetoCost > 0 ? (cumulativeSum / totalParetoCost) * 100 : 0;
+            paretoLineData.push(cumPct);
+            paretoLimitLine.push(80);
+        });
+
+        charts.pareto.data.labels = paretoLabels;
+        charts.pareto.data.datasets[0].data = paretoBarData;
+        charts.pareto.data.datasets[1].data = paretoLineData;
+        charts.pareto.data.datasets[2].data = paretoLimitLine;
+        charts.pareto.data.datasets[0].backgroundColor = paretoLabels.map(x => (filters.flight === "ALL" || x === filters.flight) ? '#e31837' : '#cbd5e0');
+        charts.pareto.update();
+
+        // 📊 Wastage Pareto 80/20 Chart - Menu (Calculates Menu cost desc, cumulative %, and 80% threshold line)
+        let paretoMenuMap = {};
+        fd.forEach(r => {
+            let key = r.menu;
+            if (key) {
+                if (!paretoMenuMap[key]) paretoMenuMap[key] = 0;
+                paretoMenuMap[key] += (r.wastageTHB || 0);
+            }
+        });
+
+        let sortedParetoMenu = Object.keys(paretoMenuMap).map(k => ({
+            name: k,
+            cost: paretoMenuMap[k]
+        })).sort((a,b) => b.cost - a.cost);
+
+        let totalParetoMenuCost = sortedParetoMenu.reduce((sum, item) => sum + item.cost, 0);
+
+        let cumulativeMenuSum = 0;
+        let paretoMenuLabels = [];
+        let paretoMenuBarData = [];
+        let paretoMenuLineData = [];
+        let paretoMenuLimitLine = [];
+
+        sortedParetoMenu.slice(0, 20).forEach(item => {
+            cumulativeMenuSum += item.cost;
+            paretoMenuLabels.push(item.name);
+            paretoMenuBarData.push(item.cost);
+            let cumPct = totalParetoMenuCost > 0 ? (cumulativeMenuSum / totalParetoMenuCost) * 100 : 0;
+            paretoMenuLineData.push(cumPct);
+            paretoMenuLimitLine.push(80);
+        });
+
+        charts.paretoMenu.data.labels = paretoMenuLabels;
+        charts.paretoMenu.data.datasets[0].data = paretoMenuBarData;
+        charts.paretoMenu.data.datasets[1].data = paretoMenuLineData;
+        charts.paretoMenu.data.datasets[2].data = paretoMenuLimitLine;
+        charts.paretoMenu.data.datasets[0].backgroundColor = paretoMenuLabels.map(x => (filters.menu === "ALL" || x === filters.menu) ? '#d69e2e' : '#cbd5e0');
+        charts.paretoMenu.update();
+
+        // 📈 Uplift vs. Sold Scatter Plot Correlation
+        let scatterMap = {};
+        fd.forEach(r => {
+            let key = `${r.flight} (${r.sector}) - ${r.menu}`;
+            if (!scatterMap[key]) {
+                scatterMap[key] = { uplift: 0, sold: 0 };
+            }
+            scatterMap[key].uplift += (r.uplift || 0);
+            scatterMap[key].sold += (r.sold || 0);
+        });
+
+        let scatterPoints = [];
+        let pointColors = [];
+        let maxQty = 0;
+
+        Object.keys(scatterMap).forEach(key => {
+            let u = scatterMap[key].uplift;
+            let s = scatterMap[key].sold;
+            let wQty = u - s;
+            let wRate = u > 0 ? (wQty / u) * 100 : 0;
+            
+            if (u > maxQty) maxQty = u;
+            if (s > maxQty) maxQty = s;
+            
+            let color = 'rgba(56, 161, 105, 0.7)'; // Green (<30%)
+            if (wRate > 50) {
+                color = 'rgba(227, 24, 55, 0.7)'; // Red (>50%)
+            } else if (wRate >= 30) {
+                color = 'rgba(214, 158, 46, 0.7)'; // Orange (30%-50%)
+            }
+            
+            scatterPoints.push({
+                x: u,
+                y: s,
+                label: key,
+                wasteRate: wRate
+            });
+            pointColors.push(color);
+        });
+
+        let idealLineData = [
+            { x: 0, y: 0 },
+            { x: maxQty, y: maxQty }
+        ];
+
+        charts.scatter.data.datasets[0].data = scatterPoints;
+        charts.scatter.data.datasets[0].backgroundColor = pointColors;
+        charts.scatter.data.datasets[1].data = idealLineData;
+        charts.scatter.update();
+
+        // 🏢 Calculate 3 Station-Comparison Charts in Wastage (ignores base filter for comparison)
+        let baseWastageMap = {};
+        baseFd.forEach(r => {
+            if (r.base) {
+                if (!baseWastageMap[r.base]) baseWastageMap[r.base] = { cost: 0, uplift: 0, sold: 0 };
+                baseWastageMap[r.base].cost += (r.wastageTHB || 0);
+                baseWastageMap[r.base].uplift += (r.uplift || 0);
+                baseWastageMap[r.base].sold += (r.sold || 0);
+            }
+        });
+
+        let baseHoursMap = {};
+        rawHours.filter(h => (filters.month === "ALL" || h.month === filters.month)).forEach(h => {
+            if (h.base) {
+                if (!baseHoursMap[h.base]) baseHoursMap[h.base] = 0;
+                baseHoursMap[h.base] += (h.hours || 0);
+            }
+        });
+
+        let activeBases = Array.from(new Set([
+            ...Object.keys(baseWastageMap),
+            ...Object.keys(baseHoursMap),
+            ...Object.keys(baseCrewSalesMap)
+        ])).sort();
+
+        let baseStatsList = activeBases.map(b => {
+            let w = baseWastageMap[b] || { cost: 0, uplift: 0, sold: 0 };
+            let hours = baseHoursMap[b] || 0;
+            let crew = baseCrewSalesMap[b] || { sales: 0, hours: 0 };
+
+            let wastageTHBPerHr = hours > 0 ? (w.cost / hours) : 0;
+            let wastageQty = w.uplift - w.sold;
+            let wastageQtyRate = w.uplift > 0 ? (wastageQty / w.uplift * 100) : 0;
+            let wastageSalesRatio = crew.sales > 0 ? (w.cost / crew.sales * 100) : 0;
+
+            return {
+                base: b,
+                wastageTHBPerHr: wastageTHBPerHr,
+                wastageQtyRate: wastageQtyRate,
+                wastageSalesRatio: wastageSalesRatio
+            };
+        });
+
+        const updateSingleBaseChart = (chart, statKey, col) => {
+            let sortedList = [...baseStatsList].sort((a,b) => b[statKey] - a[statKey]);
+            chart.data.labels = sortedList.map(x => x.base);
+            chart.data.datasets[0].data = sortedList.map(x => x[statKey]);
+            chart.data.datasets[0].backgroundColor = sortedList.map(x => (filters.base === "ALL" || x.base === filters.base) ? col : '#cbd5e0');
+            chart.update();
+        };
+
+        updateSingleBaseChart(charts.wastageBaseRateTHB, 'wastageTHBPerHr', '#e31837');
+        updateSingleBaseChart(charts.wastageBaseRatePct, 'wastageQtyRate', '#d69e2e');
+        updateSingleBaseChart(charts.wastageBaseSalesPct, 'wastageSalesRatio', '#3182ce');
+    }
+
+    // ==============================================
+    // 🏆 RENDER 5 & 6. STANDARD CREW PERFORMANCE DASHBOARD
+    // ==============================================
+    function resetCrewFiltersState() {
+        crewBaseFilter = "ALL";
+        selectedCrewID = "ALL";
+        if (document.getElementById('searchCrewID')) document.getElementById('searchCrewID').value = "";
+        if (document.getElementById('searchCrewName')) document.getElementById('searchCrewName').value = "";
+    }
+
+    function initCrewDropdowns() {
+        const el = document.getElementById('sel-crew-base');
+        if (!el) return;
+        const set = new Set();
+        rawCrew.forEach(c => { if(c.base) set.add(c.base); });
+        
+        let optionsHtml = ['<option value="ALL">ทั้งหมด</option>'];
+        Array.from(set).sort().forEach(v => {
+            optionsHtml.push(`<option value="${v}">${v}</option>`);
+        });
+        el.innerHTML = optionsHtml.join('');
+    }
+
+    function handleCrewBaseFilter(val) {
+        crewBaseFilter = val;
+        updateCrewDashboard();
+    }
+
+    function resetCrewFilters() {
+        resetCrewFiltersState();
+        updateCrewDashboard();
+    }
+
+    function updateCrewDashboard() {
+        if(!chartsInitialized) return;
+        
+        if (document.getElementById('sel-crew-base')) {
+            document.getElementById('sel-crew-base').value = crewBaseFilter;
+        }
+
+        let fc = rawCrew.filter(c => (crewBaseFilter === "ALL" || c.base === crewBaseFilter));
+        currentFilteredCrew = fc;
+
+        // Sum Crew details
+        let totalSalesSum = fc.reduce((a,b)=>a+(b.totalSales||0),0);
+        let totalHoursSum = fc.reduce((a,b)=>a+(b.hours||0),0);
+        let avgSph = totalHoursSum > 0 ? (totalSalesSum / totalHoursSum) : 0;
+
+        document.getElementById('kpi-crew-sales').innerText = "฿" + totalSalesSum.toLocaleString(undefined, {maximumFractionDigits:0});
+        document.getElementById('kpi-crew-hours').innerText = totalHoursSum.toLocaleString(undefined, {maximumFractionDigits:0}) + " hr";
+        document.getElementById('kpi-crew-sph').innerText = "฿" + avgSph.toFixed(2);
+
+        // Separate SCC and CC
+        let sccCrew = fc.filter(c => c.position && (c.position.trim().toUpperCase() === 'SCC' || c.position.trim().toUpperCase() === 'SC'));
+        let ccCrew = fc.filter(c => c.position && c.position.trim().toUpperCase() === 'CC');
+
+        // 1) Top 20 SCC (THB/Hr)
+        let sccRate = [...sccCrew].filter(c => c.salesPerHour > 0).sort((a,b) => b.salesPerHour - a.salesPerHour).slice(0,20);
+        charts.crewRateSCC.data.labels = sccRate.map(x => x.staffId);
+        charts.crewRateSCC.data.datasets[0].data = sccRate.map(x => x.salesPerHour);
+        charts.crewRateSCC.data.datasets[0].backgroundColor = sccRate.map(x => (selectedCrewID === "ALL" || x.staffId === selectedCrewID) ? '#38a169' : '#cbd5e0');
+        charts.crewRateSCC.update();
+
+        // 2) Top 20 CC (THB/Hr)
+        let ccRate = [...ccCrew].filter(c => c.salesPerHour > 0).sort((a,b) => b.salesPerHour - a.salesPerHour).slice(0,20);
+        charts.crewRateCC.data.labels = ccRate.map(x => x.staffId);
+        charts.crewRateCC.data.datasets[0].data = ccRate.map(x => x.salesPerHour);
+        charts.crewRateCC.data.datasets[0].backgroundColor = ccRate.map(x => (selectedCrewID === "ALL" || x.staffId === selectedCrewID) ? '#48bb78' : '#cbd5e0');
+        charts.crewRateCC.update();
+
+        // 3) Top 20 SCC (Total Sales)
+        let sccTHB = [...sccCrew].filter(c => c.totalSales > 0).sort((a,b) => b.totalSales - a.totalSales).slice(0,20);
+        charts.crewTHBSCC.data.labels = sccTHB.map(x => x.staffId);
+        charts.crewTHBSCC.data.datasets[0].data = sccTHB.map(x => x.totalSales);
+        charts.crewTHBSCC.data.datasets[0].backgroundColor = sccTHB.map(x => (selectedCrewID === "ALL" || x.staffId === selectedCrewID) ? '#2b6cb0' : '#cbd5e0');
+        charts.crewTHBSCC.update();
+
+        // 4) Top 20 CC (Total Sales)
+        let ccTHB = [...ccCrew].filter(c => c.totalSales > 0).sort((a,b) => b.totalSales - a.totalSales).slice(0,20);
+        charts.crewTHBCC.data.labels = ccTHB.map(x => x.staffId);
+        charts.crewTHBCC.data.datasets[0].data = ccTHB.map(x => x.totalSales);
+        charts.crewTHBCC.data.datasets[0].backgroundColor = ccTHB.map(x => (selectedCrewID === "ALL" || x.staffId === selectedCrewID) ? '#4299e1' : '#cbd5e0');
+        charts.crewTHBCC.update();
+
+        // 5) Bottom 20 Senior Cabin Crew - SC (THB/Hr) - excluding salesPerHour == 0
+        let bottomRateSCC = [...sccCrew].filter(c => c.salesPerHour > 0).sort((a,b) => a.salesPerHour - b.salesPerHour).slice(0,20);
+        charts.crewBottomRateSCC.data.labels = bottomRateSCC.map(x => x.staffId);
+        charts.crewBottomRateSCC.data.datasets[0].data = bottomRateSCC.map(x => x.salesPerHour);
+        charts.crewBottomRateSCC.data.datasets[0].backgroundColor = bottomRateSCC.map(x => (selectedCrewID === "ALL" || x.staffId === selectedCrewID) ? '#dd6b20' : '#cbd5e0');
+        charts.crewBottomRateSCC.update();
+
+        // 6) Bottom 20 Cabin Crew - CC (THB/Hr) - excluding salesPerHour == 0
+        let bottomRateCC = [...ccCrew].filter(c => c.salesPerHour > 0).sort((a,b) => a.salesPerHour - b.salesPerHour).slice(0,20);
+        charts.crewBottomRateCC.data.labels = bottomRateCC.map(x => x.staffId);
+        charts.crewBottomRateCC.data.datasets[0].data = bottomRateCC.map(x => x.salesPerHour);
+        charts.crewBottomRateCC.data.datasets[0].backgroundColor = bottomRateCC.map(x => (selectedCrewID === "ALL" || x.staffId === selectedCrewID) ? '#e67e22' : '#cbd5e0');
+        charts.crewBottomRateCC.update();
+
+        // 7) Bottom 20 Senior Cabin Crew - SC (Total Sales) - excluding totalSales == 0
+        let bottomTHBSCC = [...sccCrew].filter(c => c.totalSales > 0).sort((a,b) => a.totalSales - b.totalSales).slice(0,20);
+        charts.crewBottomTHBSCC.data.labels = bottomTHBSCC.map(x => x.staffId);
+        charts.crewBottomTHBSCC.data.datasets[0].data = bottomTHBSCC.map(x => x.totalSales);
+        charts.crewBottomTHBSCC.data.datasets[0].backgroundColor = bottomTHBSCC.map(x => (selectedCrewID === "ALL" || x.staffId === selectedCrewID) ? '#e53e3e' : '#cbd5e0');
+        charts.crewBottomTHBSCC.update();
+
+        // 8) Bottom 20 Cabin Crew - CC (Total Sales) - excluding totalSales == 0
+        let bottomTHBCC = [...ccCrew].filter(c => c.totalSales > 0).sort((a,b) => a.totalSales - b.totalSales).slice(0,20);
+        charts.crewBottomTHBCC.data.labels = bottomTHBCC.map(x => x.staffId);
+        charts.crewBottomTHBCC.data.datasets[0].data = bottomTHBCC.map(x => x.totalSales);
+        charts.crewBottomTHBCC.data.datasets[0].backgroundColor = bottomTHBCC.map(x => (selectedCrewID === "ALL" || x.staffId === selectedCrewID) ? '#fc8181' : '#cbd5e0');
+        charts.crewBottomTHBCC.update();
+
+        // Average performance by Base (always show all bases)
+        let baseAvgMap = {};
+        rawCrew.forEach(c => {
+            if (c.base) {
+                if (!baseAvgMap[c.base]) baseAvgMap[c.base] = { sales: 0, hours: 0, crewCount: 0 };
+                baseAvgMap[c.base].sales += c.totalSales;
+                baseAvgMap[c.base].hours += c.hours;
+                baseAvgMap[c.base].crewCount += 1;
+            }
+        });
+        let sortedBases = Object.keys(baseAvgMap).sort().map(b => {
+            const sumObj = baseAvgMap[b];
+            return {
+                name: b,
+                val: sumObj.hours > 0 ? (sumObj.sales / sumObj.hours) : 0
+            };
+        }).sort((a,b)=>b.val - a.val);
+
+        charts.crewBaseRate.data.labels = sortedBases.map(x=>x.name);
+        charts.crewBaseRate.data.datasets[0].data = sortedBases.map(x=>x.val);
+        charts.crewBaseRate.data.datasets[0].backgroundColor = sortedBases.map(x => (crewBaseFilter === "ALL" || x.name === crewBaseFilter) ? '#38a169' : '#cbd5e0');
+        charts.crewBaseRate.update();
+
+        // Render Crew Table
+        renderCrewTable(fc);
+    }
+
+    function renderCrewTable(data) {
+        let tb = document.getElementById('crewTableBody'); 
+        if(!tb) return; 
+        
+        let idS = document.getElementById('searchCrewID') ? document.getElementById('searchCrewID').value.toLowerCase().trim() : "";
+        let nS = document.getElementById('searchCrewName') ? document.getElementById('searchCrewName').value.toLowerCase().trim() : "";
+        
+        let d = data.filter(c => 
+            (selectedCrewID==="ALL"||c.staffId===selectedCrewID) && 
+            String(c.staffId).toLowerCase().includes(idS) && 
+            String(c.name).toLowerCase().includes(nS)
+        );
+        
+        document.getElementById('crewCountText').innerText = d.length;
+
+        if(!d.length) { 
+            tb.innerHTML=`<tr><td colspan="7" style="text-align:center; padding: 20px; color:#a0aec0;">ไม่พบข้อมูลพนักงานต้อนรับในเงื่อนไขการกรองนี้</td></tr>`; 
+            return; 
+        }
+        
+        let rows = [];
+        d.forEach(c=>{ 
+            const isSelected = selectedCrewID === c.staffId;
+            rows.push(`<tr style="${isSelected?'background:#ebf8ff;font-weight:bold;':''}" onclick="toggleCrewSelection('${c.staffId}')">
+                <td style="color:#2b6cb0;">${c.staffId}</td>
+                <td>${c.name}</td>
+                <td><span style="background:#edf2f7; padding:2px 8px; border-radius:10px; font-size:0.85em; color: ${(c.position === 'SCC' || c.position === 'SC') ? '#2b6cb0' : '#4a5568'};">${c.position || '-'}</span></td>
+                <td><span style="background:#e2e8f0; padding:2px 8px; border-radius:10px; font-size:0.85em;">${c.base}</span></td>
+                <td>${(c.hours||0).toLocaleString(undefined,{minimumFractionDigits:0, maximumFractionDigits:2})}</td>
+                <td>฿${(c.totalSales||0).toLocaleString()}</td>
+                <td style="color:#38a169; font-weight:600;">฿${(c.salesPerHour||0).toLocaleString(undefined,{minimumFractionDigits:0, maximumFractionDigits:2})}</td>
+            </tr>`);
+        });
+        tb.innerHTML = rows.join('');
+    }
+
+    function toggleCrewSelection(staffId) {
+        selectedCrewID = (selectedCrewID === staffId) ? "ALL" : staffId;
+        updateCrewDashboard();
+    }
+
+    function filterCrewTableLocal() { 
+        renderCrewTable(currentFilteredCrew); 
+    }
+
+    // ==============================================
+    // 🎯 DYNAMIC TOGGLEABLE CHART CLICK INTERACTION
+    // ==============================================
+    function handleChartClick(k, els) {
+        if(!els.length) return;
+        const map={
+            'trend':'month',
+            'baseDual':'base',
+            'menuPct':'menu',
+            'menuTHB':'menu',
+            'sectorPct':'sector',
+            'sectorTHB':'sector',
+            'flightPct':'flight',
+            'flightTHB':'flight',
+            'pareto':'flight',
+            'paretoMenu':'menu',
+            'wastageBaseRateTHB':'base',
+            'wastageBaseRatePct':'base',
+            'wastageBaseSalesPct':'base',
+            'crewBaseRate':'base' // handles crew base filter
+        };
+        const filterKey = map[k];
+        if(filterKey) {
+            const clickedVal = charts[k].data.labels[els[0].index];
+            if (k === 'crewBaseRate') {
+                // Crew base chart logic
+                crewBaseFilter = (crewBaseFilter === clickedVal) ? "ALL" : clickedVal;
+                updateCrewDashboard();
+            } else {
+                // Wastage charts logic
+                if (filters[filterKey] === clickedVal) {
+                    filters[filterKey] = "ALL"; // Toggle off
+                } else {
+                    filters[filterKey] = clickedVal; // Set active filter
+                }
+                updateWastageDashboard();
+            }
+        }
+    }
+
+    // ==============================================
+    // ⚙️ INITIALIZE ALL CHART INSTANCES
+    // ==============================================
+    function initCharts() {
+        Chart.defaults.font.family = "'Prompt', sans-serif";
+        
+        // 1. Line Trend chart
+        charts.trend = new Chart(document.getElementById('chartTrend').getContext('2d'), { 
+            type: 'line', 
+            data: { labels:[], datasets:[{label:'THB',data:[],borderColor:'#e31837',backgroundColor:'rgba(227,24,55,0.06)',fill:true,yAxisID:'y'},{label:'Wastage %',data:[],borderColor:'#d69e2e',borderDash:[5,5],yAxisID:'y1'}] }, 
+            options: { 
+                responsive:true, 
+                maintainAspectRatio:false, 
+                onClick: (e, els)=>handleChartClick('trend',els), 
+                scales:{y1:{position:'right',max:100,grid:{display:false}}} 
+            }
+        });
+        
+        // 2. Base Dual bar/line chart
+        charts.baseDual = new Chart(document.getElementById('chartBaseDual').getContext('2d'), { 
+            type: 'bar', 
+            data: { labels:[], datasets:[{type:'bar',label:'Wastage THB',data:[],backgroundColor:'#e31837',yAxisID:'y',borderRadius:4},{type:'line',label:'Wastage %',data:[],borderColor:'#d69e2e',yAxisID:'y1'}] }, 
+            options: { 
+                responsive:true, 
+                maintainAspectRatio:false, 
+                onClick: (e, els)=>handleChartClick('baseDual',els), 
+                scales:{y1:{position:'right',max:100,grid:{display:false}}} 
+            }
+        });
+
+        // 2b. Wastage Pareto 80/20 Chart - Flight
+        charts.pareto = new Chart(document.getElementById('chartPareto').getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'มูลค่าสูญเสีย (THB)',
+                        data: [],
+                        backgroundColor: '#e31837',
+                        yAxisID: 'y',
+                        borderRadius: 4,
+                        order: 2
+                    },
+                    {
+                        label: 'เปอร์เซ็นต์สะสม (%)',
+                        data: [],
+                        borderColor: '#d69e2e',
+                        borderWidth: 2,
+                        type: 'line',
+                        fill: false,
+                        yAxisID: 'y1',
+                        tension: 0.1,
+                        order: 1
+                    },
+                    {
+                        label: 'เกณฑ์ควบคุม 80%',
+                        data: [],
+                        borderColor: 'rgba(227, 24, 55, 0.6)',
+                        borderWidth: 1.5,
+                        borderDash: [5, 5],
+                        type: 'line',
+                        fill: false,
+                        yAxisID: 'y1',
+                        pointRadius: 0,
+                        tension: 0,
+                        order: 0
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                onClick: (e, els) => handleChartClick('pareto', els),
+                scales: {
+                    y: {
+                        type: 'linear',
+                        position: 'left',
+                        beginAtZero: true,
+                        ticks: { callback: function(value) { return "฿" + value.toLocaleString(); } }
+                    },
+                    y1: {
+                        type: 'linear',
+                        position: 'right',
+                        min: 0,
+                        max: 100,
+                        grid: { display: false },
+                        ticks: { callback: function(value) { return value + "%"; } }
+                    }
+                }
+            }
+        });
+
+        // 2b-2. Wastage Pareto 80/20 Chart - Menu
+        charts.paretoMenu = new Chart(document.getElementById('chartParetoMenu').getContext('2d'), {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'มูลค่าสูญเสีย (THB)',
+                        data: [],
+                        backgroundColor: '#d69e2e',
+                        yAxisID: 'y',
+                        borderRadius: 4,
+                        order: 2
+                    },
+                    {
+                        label: 'เปอร์เซ็นต์สะสม (%)',
+                        data: [],
+                        borderColor: '#e31837',
+                        borderWidth: 2,
+                        type: 'line',
+                        fill: false,
+                        yAxisID: 'y1',
+                        tension: 0.1,
+                        order: 1
+                    },
+                    {
+                        label: 'เกณฑ์ควบคุม 80%',
+                        data: [],
+                        borderColor: 'rgba(227, 24, 55, 0.6)',
+                        borderWidth: 1.5,
+                        borderDash: [5, 5],
+                        type: 'line',
+                        fill: false,
+                        yAxisID: 'y1',
+                        pointRadius: 0,
+                        tension: 0,
+                        order: 0
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                onClick: (e, els) => handleChartClick('paretoMenu', els),
+                scales: {
+                    y: {
+                        type: 'linear',
+                        position: 'left',
+                        beginAtZero: true,
+                        ticks: { callback: function(value) { return "฿" + value.toLocaleString(); } }
+                    },
+                    y1: {
+                        type: 'linear',
+                        position: 'right',
+                        min: 0,
+                        max: 100,
+                        grid: { display: false },
+                        ticks: { callback: function(value) { return value + "%"; } }
+                    }
+                }
+            }
+        });
+
+        // 2c. Uplift vs. Sold Scatter Plot Correlation
+        charts.scatter = new Chart(document.getElementById('chartScatter').getContext('2d'), {
+            type: 'scatter',
+            data: {
+                datasets: [
+                    {
+                        label: 'เมนูอาหารรายเที่ยวบิน',
+                        data: [],
+                        backgroundColor: [],
+                        pointRadius: 6,
+                        pointHoverRadius: 8
+                    },
+                    {
+                        label: 'ขายหมดพอดี (ขยะ 0%)',
+                        data: [],
+                        type: 'line',
+                        borderColor: '#38a169',
+                        borderWidth: 2,
+                        borderDash: [4, 4],
+                        fill: false,
+                        pointRadius: 0
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    x: {
+                        type: 'linear',
+                        position: 'bottom',
+                        title: { display: true, text: 'ปริมาณเอาขึ้น (Uplift Qty)', font: { weight: '600', size: 11 } },
+                        beginAtZero: true
+                    },
+                    y: {
+                        type: 'linear',
+                        title: { display: true, text: 'ปริมาณขายได้จริง (Sold Qty)', font: { weight: '600', size: 11 } },
+                        beginAtZero: true
+                    }
+                },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const raw = context.raw;
+                                if (context.datasetIndex === 0) {
+                                    return `${raw.label || ''}: โหลด ${raw.x} | ขาย ${raw.y} | ทิ้ง ${raw.x - raw.y} (${raw.wasteRate.toFixed(1)}%)`;
+                                }
+                                return context.dataset.label;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+        
+        // 3. Horizontal Bars generator (Menu, Sector, Flights)
+        const createBar = (id, k, col) => new Chart(document.getElementById(id).getContext('2d'), { 
+            type:'bar', 
+            data:{labels:[],datasets:[{data:[],backgroundColor:col,borderRadius:4}]}, 
+            options: { 
+                indexAxis: 'y', 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins:{legend:{display:false}}, 
+                scales:{x:{beginAtZero:true}, y:{grid:{display:false}, ticks:{font:{size:11}}}}, 
+                onClick:(e,els)=>handleChartClick(k,els)
+            } 
+        });
+        
+        charts.menuPct = createBar('chartMenuPct','menuPct','#d69e2e'); 
+        charts.menuTHB = createBar('chartMenuTHB','menuTHB','#e31837');
+        charts.sectorPct = createBar('chartSectorPct','sectorPct','#d69e2e'); 
+        charts.sectorTHB = createBar('chartSectorTHB','sectorTHB','#e31837'); 
+        charts.flightPct = createBar('chartFlightPct','flightPct','#d69e2e'); 
+        charts.flightTHB = createBar('chartFlightTHB','flightTHB','#e31837');
+        
+        // 4. Crew Charts (Top Crew)
+        const createCrewChart = (id, k, col) => new Chart(document.getElementById(id).getContext('2d'), { 
+            type:'bar', 
+            data:{labels:[],datasets:[{data:[],backgroundColor:col,borderRadius:4}]}, 
+            options: { 
+                indexAxis: 'y', 
+                responsive: true, 
+                maintainAspectRatio: false, 
+                plugins:{legend:{display:false}}, 
+                scales:{x:{beginAtZero:true}, y:{grid:{display:false}, ticks:{font:{size:10}}}}, 
+                onClick:(e,els)=>{
+                    if(!els.length)return; 
+                    const clickedCrew = charts[k].data.labels[els[0].index];
+                    toggleCrewSelection(clickedCrew);
+                }
+            } 
+        });
+        charts.crewRateSCC = createCrewChart('chartCrewRateSCC', 'crewRateSCC', '#38a169');
+        charts.crewRateCC = createCrewChart('chartCrewRateCC', 'crewRateCC', '#48bb78');
+        charts.crewTHBSCC = createCrewChart('chartCrewTHBSCC', 'crewTHBSCC', '#2b6cb0');
+        charts.crewTHBCC = createCrewChart('chartCrewTHBCC', 'crewTHBCC', '#4299e1');
+        charts.crewBottomRateSCC = createCrewChart('chartCrewBottomRateSCC', 'crewBottomRateSCC', '#dd6b20');
+        charts.crewBottomRateCC = createCrewChart('chartCrewBottomRateCC', 'crewBottomRateCC', '#e67e22');
+        charts.crewBottomTHBSCC = createCrewChart('chartCrewBottomTHBSCC', 'crewBottomTHBSCC', '#e53e3e');
+        charts.crewBottomTHBCC = createCrewChart('chartCrewBottomTHBCC', 'crewBottomTHBCC', '#fc8181');
+
+        // 5. Station-Comparison Base Charts
+        const createBaseChart = (canvasId, defaultColor, isPercent, chartKey) => new Chart(document.getElementById(canvasId).getContext('2d'), {
+            type: 'bar', 
+            data: { labels:[], datasets:[{label: isPercent ? '%' : 'THB/Hr', data:[],backgroundColor:defaultColor,borderRadius: 4}] },
+            options: {
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: { beginAtZero: true, ticks: { callback: function(value) { return isPercent ? value.toFixed(1) + "%" : "฿" + value.toLocaleString(); } } }
+                },
+                onClick: (e, els) => {
+                    handleChartClick(chartKey, els);
+                }
+            }
+        });
+
+        charts.wastageBaseRateTHB = createBaseChart('chartWastageBaseRateTHB', '#e31837', false, 'wastageBaseRateTHB');
+        charts.wastageBaseRatePct = createBaseChart('chartWastageBaseRatePct', '#d69e2e', true, 'wastageBaseRatePct');
+        charts.wastageBaseSalesPct = createBaseChart('chartWastageBaseSalesPct', '#3182ce', true, 'wastageBaseSalesPct');
+
+        // 6. Crew performance Base Chart
+        charts.crewBaseRate = new Chart(document.getElementById('chartCrewBaseRate').getContext('2d'), {
+            type: 'bar', 
+            data: { labels:[], datasets:[{label:'THB/Hr',data:[],backgroundColor:'#38a169',borderRadius:4}] },
+            options: {
+                responsive:true,
+                maintainAspectRatio:false,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true, ticks: { callback: function(value) { return "฿" + value.toLocaleString(); } } } },
+                onClick: (e, els) => handleChartClick('crewBaseRate', els)
+            }
+        });
+    }
+
+    // ==============================================
+    // ⚙️ INITIALIZE COMPARE CHARTS INSTANCES
+    // ==============================================
+    function initCompareCharts() {
+        compCharts.trendTHB = new Chart(document.getElementById('chartCompTrendTHB').getContext('2d'), {
+            type: 'line', data: { labels: [], datasets: [
+                { label: 'ปี 2026 (THB)', data: [], borderColor: '#e31837', backgroundColor: 'rgba(227, 24, 55, 0.05)', borderWidth: 3, tension: 0.3, fill: true },
+                { label: 'ปี 2025 (THB)', data: [], borderColor: '#cbd5e0', backgroundColor: 'transparent', borderWidth: 3, borderDash: [5,5], tension: 0.3 }
+            ]}, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true } } }
+        });
+        compCharts.trendPct = new Chart(document.getElementById('chartCompTrendPct').getContext('2d'), {
+            type: 'line', data: { labels: [], datasets: [
+                { label: 'ปี 2026 (%)', data: [], borderColor: '#d69e2e', backgroundColor: 'rgba(214, 158, 46, 0.05)', borderWidth: 3, tension: 0.3, fill: true },
+                { label: 'ปี 2025 (%)', data: [], borderColor: '#718096', backgroundColor: 'transparent', borderWidth: 3, borderDash: [5,5], tension: 0.3 }
+            ]}, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, max: 100, ticks: { callback: function(value) { return value + "%"; } } } } }
+        });
+        compCharts.base = new Chart(document.getElementById('chartCompBase').getContext('2d'), {
+            type: 'bar', data: { labels: [], datasets: [
+                { label: 'ปี 2025 (THB)', data: [], backgroundColor: '#cbd5e0', borderRadius: 4 },
+                { label: 'ปี 2026 (THB)', data: [], backgroundColor: '#e31837', borderRadius: 4 }
+            ]}, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } } }
+        });
+        compCharts.basePct = new Chart(document.getElementById('chartCompBasePct').getContext('2d'), {
+            type: 'bar', data: { labels: [], datasets: [
+                { label: 'ปี 2025 (%)', data: [], backgroundColor: '#cbd5e0', borderRadius: 4 },
+                { label: 'ปี 2026 (%)', data: [], backgroundColor: '#d69e2e', borderRadius: 4 }
+            ]}, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, max: 100, ticks: { callback: function(value) { return value + "%"; } } } } }
+        });
+        compCharts.menuPct = new Chart(document.getElementById('chartCompMenuPct').getContext('2d'), {
+            type: 'bar', data: { labels: [], datasets: [
+                { label: 'ปี 2026 (%)', data: [], backgroundColor: '#d69e2e', borderRadius: 4 },
+                { label: 'ปี 2025 (%)', data: [], backgroundColor: '#cbd5e0', borderRadius: 4 }
+            ]}, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { x: { beginAtZero: true, max: 100, ticks: { callback: function(value) { return value + "%"; } } }, y: { grid: { display: false }, ticks: { font: { size: 10 } } } } }
+        });
+        compCharts.menuTHB = new Chart(document.getElementById('chartCompMenuTHB').getContext('2d'), {
+            type: 'bar', data: { labels: [], datasets: [
+                { label: 'ปี 2026 (THB)', data: [], backgroundColor: '#e31837', borderRadius: 4 },
+                { label: 'ปี 2025 (THB)', data: [], backgroundColor: '#cbd5e0', borderRadius: 4 }
+            ]}, options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { x: { beginAtZero: true, ticks: { callback: function(value) { return "฿" + value.toLocaleString(); } } }, y: { grid: { display: false }, ticks: { font: { size: 10 } } } } }
+        });
+
+        // Sub YoY base comparison charts (3 charts)
+        const createCompBaseChart = (canvasId, label25, label26, col25, col26, isPercent) => new Chart(document.getElementById(canvasId).getContext('2d'), {
+            type: 'bar', data: { labels: [], datasets: [
+                { label: label25, data: [], backgroundColor: col25, borderRadius: 4 },
+                { label: label26, data: [], backgroundColor: col26, borderRadius: 4 }
+            ]}, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, ticks: { callback: function(value) { return isPercent ? value.toFixed(1) + "%" : "฿" + value.toLocaleString(); } } } } }
+        });
+        compCharts.wastageBaseRateTHB = createCompBaseChart('chartCompWastageBaseRateTHB', 'ปี 2025 (THB/Hr)', 'ปี 2026 (THB/Hr)', '#cbd5e0', '#e31837', false);
+        compCharts.wastageBaseRatePct = createCompBaseChart('chartCompWastageBaseRatePct', 'ปี 2025 (%)', 'ปี 2026 (%)', '#cbd5e0', '#d69e2e', true);
+        compCharts.wastageBaseSalesPct = createCompBaseChart('chartCompWastageBaseSalesPct', 'ปี 2025 (%)', 'ปี 2026 (%)', '#cbd5e0', '#3182ce', true);
+
+        // YoY Crew dashboard charts
+        compCharts.crewBaseRate = new Chart(document.getElementById('chartCompCrewBaseRate').getContext('2d'), {
+            type: 'bar', data: { labels: [], datasets: [
+                { label: 'ปี 2025 (THB/Hr)', data: [], backgroundColor: '#cbd5e0', borderRadius: 4 },
+                { label: 'ปี 2026 (THB/Hr)', data: [], backgroundColor: '#38a169', borderRadius: 4 }
+            ]}, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true, ticks: { callback: function(value) { return "฿" + value.toLocaleString(); } } } } }
+        });
+        compCharts.crewBaseTotal = new Chart(document.getElementById('chartCompCrewBaseTotal').getContext('2d'), {
+            type: 'bar', data: { labels: [], datasets: [
+                { label: 'ปี 2025 (THB)', data: [], backgroundColor: '#cbd5e0', borderRadius: 4 },
+                { label: 'ปี 2026 (THB)', data: [], backgroundColor: '#2b6cb0', borderRadius: 4 }
+            ]}, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true } } }
+        });
+        compCharts.crewHours = new Chart(document.getElementById('chartCompCrewHours').getContext('2d'), {
+            type: 'bar', data: { labels: [], datasets: [
+                { label: 'ปี 2025 (Hr)', data: [], backgroundColor: '#cbd5e0', borderRadius: 4 },
+                { label: 'ปี 2026 (Hr)', data: [], backgroundColor: '#718096', borderRadius: 4 }
+            ]}, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'top' } }, scales: { y: { beginAtZero: true } } }
+        });
+    }
+
+    // 🟢 INITIAL TRIGGER ON RUNTIME START
+    window.onload = () => { 
+        switchMode('YOY_WASTAGE'); 
+    };
+    // ==============================================
+    // ==============================================
+    // ✨ AI INSIGHTS ENGINE (Big X Deep Analysis)
+    // ==============================================
+    function generateAIInsights() {
+        const grid = document.getElementById('ai-recommendations-grid');
+        const empty = document.getElementById('ai-empty-state');
+        const sumTitle = document.getElementById('ai-summary-title');
+        const sumDesc = document.getElementById('ai-summary-desc');
+        
+        // Auto-populate from cache if empty
+        if ((!rawWastage || rawWastage.length === 0)) {
+            const lastYearData = clientCache['WASTAGE_2026'] || clientCache['WASTAGE_2025'];
+            if (lastYearData) {
+                try {
+                    const parsed = JSON.parse(lastYearData);
+                    rawWastage = parsed.wastage || [];
+                    rawHours = parsed.hours || [];
+                    baseCrewSalesMap = parsed.baseCrewSales || {};
+                } catch(e) { console.error("Auto-load failed", e); }
+            }
+        }
+
+        if (!rawWastage || rawWastage.length === 0) {
+            grid.innerHTML = "";
+            empty.style.display = "block";
+            sumTitle.innerText = "ไม่พบข้อมูลเพียงพอสำหรับการวิเคราะห์";
+            sumDesc.innerText = "กรุณาคลิกเลือกดูปี Wastage (2025 หรือ 2026) ก่อน 1 ครั้งเพื่อให้ระบบโหลดฐานข้อมูลเข้าสู่หน่วยความจำหลัก จากนั้นจึงจะสามารถใช้ AI วิเคราะห์เชิงลึกได้";
+            return;
+        }
+
+        empty.style.display = "none";
+        
+        // 1. Group by Menu
+        const menuMap = {};
+        rawWastage.forEach(r => {
+            if (!menuMap[r.menu]) {
+                menuMap[r.menu] = { name: r.menu, cost: 0, uplift: 0, sold: 0, flights: {} };
+            }
+            const m = menuMap[r.menu];
+            m.cost += (r.wastageTHB || 0);
+            m.uplift += (r.uplift || 0);
+            m.sold += (r.sold || 0);
+            
+            const fKey = r.flight;
+            if (!m.flights[fKey]) m.flights[fKey] = { name: fKey, sector: r.sector, cost: 0, uplift: 0, sold: 0, entryCount: 0 };
+            m.flights[fKey].cost += (r.wastageTHB || 0);
+            m.flights[fKey].uplift += (r.uplift || 0);
+            m.flights[fKey].sold += (r.sold || 0);
+            m.flights[fKey].entryCount += 1; // Track how many data rows (usually months)
+        });
+
+        const sortedMenus = Object.values(menuMap).sort((a,b) => b.cost - a.cost);
+        aiAnalysisData = menuMap; // Save globally for modal
+        const top10 = sortedMenus.slice(0, 10);
+        const totalWastageAll = sortedMenus.reduce((a,b) => a + b.cost, 0);
+        const bigXCost = top10.reduce((a,b) => a + b.cost, 0);
+        const bigXPct = totalWastageAll > 0 ? (bigXCost / totalWastageAll * 100) : 0;
+
+        sumTitle.innerText = `Focusing on top 10 items can save up to ฿${bigXCost.toLocaleString()} (${bigXPct.toFixed(1)}% of total loss)`;
+        sumDesc.innerText = `จากการวิเคราะห์แบบ Pareto พบว่าเมนู 10 รายการนี้คือ 'Big X' ที่ส่งผลกระทบสูงสุดต่อต้นทุนสูญเสีย แนะนำให้เริ่มปรับปรุงกระบวนการ Demand Planning จากรายการเหล่านี้เป็นลำดับแรก`;
+
+        // 2. Identify Hardest Sectors
+        const sectorMap = {};
+        rawWastage.forEach(r => {
+            if (!sectorMap[r.sector]) sectorMap[r.sector] = { name: r.sector, cost: 0 };
+            sectorMap[r.sector].cost += (r.wastageTHB || 0);
+        });
+        const topSectors = Object.values(sectorMap).sort((a,b) => b.cost - a.cost).slice(0, 3);
+        document.getElementById('ai-strategic-summary').style.display = "block";
+        document.getElementById('ai-hard-sectors').innerText = topSectors.map(s => s.name).join(', ');
+
+        let cards = [];
+        top10.forEach((m, idx) => {
+            const wasteRate = m.uplift > 0 ? ((m.uplift - m.sold) / m.uplift * 100) : 0;
+            const allFlights = Object.values(m.flights).sort((a,b) => b.cost - a.cost);
+            const topFlights = allFlights.slice(0, 5);
+            
+            // Strategic Logic Tags
+            let strategicTag = "";
+            if (wasteRate > 60 && m.sold < (m.uplift * 0.1)) {
+                strategicTag = `<span style="background:#fed7d7; color:#c53030; padding:2px 8px; border-radius:4px; font-size:0.75em; font-weight:800; margin-left:10px;">🚩 CANDIDATE FOR REMOVAL</span>`;
+            } else if (wasteRate > 20 && m.sold > (m.uplift * 0.5)) {
+                strategicTag = `<span style="background:#c6f6d5; color:#276749; padding:2px 8px; border-radius:4px; font-size:0.75em; font-weight:800; margin-left:10px;">📦 VOLUME ADJUSTMENT</span>`;
+            }
+            
+            // Check for Route Concentration
+            const topFlightCost = allFlights[0].cost;
+            if (topFlightCost > (m.cost * 0.5)) {
+                strategicTag += `<span style="background:#ebf8ff; color:#2b6cb0; padding:2px 8px; border-radius:4px; font-size:0.75em; font-weight:800; margin-left:10px;">📍 ROUTE SPECIFIC</span>`;
+            }
+
+            let flightListHtml = topFlights.map(f => {
+                const fRate = f.uplift > 0 ? ((f.uplift - f.sold) / f.uplift * 100) : 0;
+                // NEW LOGIC: Waste - 5% Safety Buffer
+                const safetyBuffer = f.uplift * 0.05;
+                const totalRec = Math.max(0, Math.round((f.uplift - f.sold) - safetyBuffer));
+                const pctRec = f.uplift > 0 ? (totalRec / f.uplift * 100) : 0;
+                
+                // Estimate per Trip (Assume 1 entry = 1 month/30 days for daily flights, 
+                // but better to just show total and pct for accuracy)
+                const recPerTrip = f.entryCount > 0 ? (totalRec / (f.entryCount * 30)).toFixed(1) : totalRec;
+
+                return `<div style="padding: 10px 0; border-bottom: 1px solid #edf2f7;">
+                    <div style="display:flex; justify-content:space-between; font-size:0.95em; margin-bottom:4px;">
+                        <b>✈️ ${f.name} (${f.sector})</b>
+                        <span style="color:var(--aa-red); font-weight:700;">Loss: ฿${f.cost.toLocaleString()}</span>
+                    </div>
+                    <div style="font-size:0.9em; color:#718096; line-height:1.4;">
+                        Uplift: ${f.uplift} | Sold: ${f.sold} | Waste: ${fRate.toFixed(1)}%
+                        <br/><span style="color:#38a169; font-weight:600; display:inline-block; margin-top:4px; background:#f0fff4; padding:2px 8px; border-radius:4px;">💡 แนะนำ: ลดโหลดลง ${pctRec.toFixed(0)}% (ประมาณ -${totalRec} ชิ้นจากยอดรวม)</span>
+                    </div>
+                </div>`;
+            }).join('');
+
+            let viewMoreBtn = "";
+            if (allFlights.length > 5) {
+                viewMoreBtn = `<button class="btn-view-more" onclick="showFlightAnalysisDetails('${m.name.replace(/'/g, "\\'")}')">
+                    🔍 ดูเที่ยวบินที่มีปัญหาทั้งหมด (${allFlights.length} เที่ยวบิน)
+                </button>`;
+            }
+
+            cards.push(`<div class="chart-card" style="border-left: 6px solid ${idx < 3 ? 'var(--aa-red)' : '#d69e2e'}; border-radius: 12px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:15px;">
+                    <div style="flex:1;">
+                        <div style="display:flex; align-items:center;">
+                            <div style="font-size:0.75em; font-weight:800; color:#718096; text-transform:uppercase; letter-spacing:0.5px;">#${idx+1} BIG X MENU</div>
+                            ${strategicTag}
+                        </div>
+                        <div style="font-size:1.25em; font-weight:700; color:var(--aa-dark); line-height:1.2;">${m.name}</div>
+                    </div>
+                    <div style="text-align:right; min-width:120px;">
+                        <div style="font-size:1.4em; font-weight:800; color:var(--aa-red);">฿${m.cost.toLocaleString()}</div>
+                        <div style="font-size:0.85em; color:#e31837; font-weight:700;">Loss Rate: ${wasteRate.toFixed(1)}%</div>
+                    </div>
+                </div>
+                <div style="background:#f8fafc; padding:20px; border-radius:10px; border: 1px solid #edf2f7; flex:1;">
+                    <div style="font-size:0.85em; font-weight:800; color:#4a5568; margin-bottom:12px; display:flex; align-items:center; gap:8px;">
+                        🚩 เที่ยวบินที่แนะนำให้ปรับปรุงเร่งด่วน (Top 5):
+                    </div>
+                    ${flightListHtml}
+                    ${viewMoreBtn}
+                </div>
+            </div>`);
+        });
+        grid.innerHTML = cards.join('');
+    }
+
+    function showFlightAnalysisDetails(menuName) {
+        const menu = aiAnalysisData[menuName];
+        if (!menu) return;
+        
+        const modal = document.getElementById('ai-modal');
+        const body = document.getElementById('ai-modal-body');
+        document.getElementById('ai-modal-title').innerText = menuName;
+        
+        const sortedFlights = Object.values(menu.flights).sort((a,b) => b.cost - a.cost);
+        
+        let html = `<div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 15px;">`;
+        sortedFlights.forEach(f => {
+            const fRate = f.uplift > 0 ? ((f.uplift - f.sold) / f.uplift * 100) : 0;
+            const safetyBuffer = f.uplift * 0.05;
+            const totalRec = Math.max(0, Math.round((f.uplift - f.sold) - safetyBuffer));
+            const pctRec = f.uplift > 0 ? (totalRec / f.uplift * 100) : 0;
+
+            html += `<div style="background:white; padding:15px; border-radius:10px; border:1px solid #e2e8f0; box-shadow:0 2px 5px rgba(0,0,0,0.02);">
+                <div style="font-weight:700; color:var(--aa-dark); border-bottom:1px solid #f1f5f9; padding-bottom:8px; margin-bottom:10px; display:flex; justify-content:space-between;">
+                    <span>✈️ ${f.name}</span>
+                    <span style="color:var(--aa-red);">฿${f.cost.toLocaleString()}</span>
+                </div>
+                <div style="font-size:0.85em; color:#4a5568;">
+                    Sector: ${f.sector}<br/>
+                    Uplift: <b>${f.uplift}</b> | Sold: <b>${f.sold}</b><br/>
+                    Waste Rate: <b style="color:var(--aa-red);">${fRate.toFixed(1)}%</b>
+                </div>
+                <div style="margin-top:10px; font-size:0.85em; background:#f0fff4; color:#276749; padding:8px; border-radius:6px; font-weight:600;">
+                    💡 แนะนำให้ลดโหลดลง ${pctRec.toFixed(0)}% (-${totalRec} ชิ้น)
+                </div>
+            </div>`;
+        });
+        html += `</div>`;
+        
+        body.innerHTML = html;
+        modal.classList.add('show');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeAIModal() {
+        document.getElementById('ai-modal').classList.remove('show');
+        document.body.style.overflow = 'auto';
+    }
+</script>
+</body>
+</html>
